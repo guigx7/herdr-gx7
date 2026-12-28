@@ -5,6 +5,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
 import { checking, run, theme, spaces, machines, focused, knownAgents, pickFolder, nextCommand, openOverlay, shared, setShared, panes } from "herdr";
+import { ago, goTo, person, projectMark, sessions, tone } from "./look.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 
@@ -19,12 +20,13 @@ function shortName(text) {
 export default class GX7Home extends View {
   init(_props, cx) {
     this.folder = null;
-    this.input = TextareaState.new({ placeholder: "Describe a task or ask a question", rows: 2 });
+    this.input = TextareaState.new({ placeholder: "What should we work on?", rows: 2 });
     this.input.set_auto_grow(2, 6);
     this.input.set_soft_wrap(true);
     this.input.on("submit", (_e, cx) => this.submit(cx));
     if (checking()) return;
     this.input.focus();
+    cx.timer.every(20000, (cx) => cx.notify()); // the clock and the ages
     cx.spawn(async () => {
       for (;;) {
         if (await nextCommand() === "focus") this.input.focus();
@@ -49,6 +51,53 @@ export default class GX7Home extends View {
   // This mod's own icons.
   m(name) {
     return `mods/gx7-home/${name}.svg`;
+  }
+
+  // The day, and what is going on.
+  greeting(t, list) {
+    const now = new Date();
+    const hour = now.getHours();
+    const hello = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+    const two = (n) => String(n).padStart(2, "0");
+    const day = `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][now.getDay()]} ${now.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][now.getMonth()]}`;
+    const count = (status) => list.filter((session) => session.status === status).length;
+    const part = (status, text) => count(status) ? [h_flex().gap(6).items_center()
+      .child(div().size(6).rounded_full().bg(tone(t, status))).child(div().child(`${count(status)} ${text}`))] : [];
+    return v_flex().items_center().gap(12)
+      .child(image("mods/gx7-home/logo-2.svg").w(136).h(56))
+      .child(div().mt(6).text_size(32).text_color("#f2f2f2").child(`${hello}, ${person()}`))
+      .child(h_flex().gap(14).items_center().font_family("Geist Mono").text_size(11.5).text_color(t.muted)
+        .children([div().text_color(t.foreground).child(`${two(now.getHours())}:${two(now.getMinutes())}`), div().child(day),
+          ...part("blocked", "need you"), ...part("done", "finished"), ...part("working", "working")]));
+  }
+
+  // The projects, last active first, with what their agents did last.
+  cards(t, list) {
+    const latest = (own) => Math.max(0, ...own.map((session) => session.since ?? 0));
+    const all = (shared("gx7.projects") ?? []).map((project) => ({ project, own: list.filter((session) => session.project.id === project.id)
+      .sort((a, b) => (b.since ?? 0) - (a.since ?? 0)) })).sort((a, b) => latest(b.own) - latest(a.own)).slice(0, 6);
+    if (!all.length) return null;
+    const per = Math.min(3, all.length), width = per === 1 ? 420 : Math.floor((680 - 12 * (per - 1)) / per);
+    return h_flex().mt(26).w_full().max_w(680).flex_wrap().gap(12).justify_center()
+      .children(all.map(({ project, own }) => v_flex().id(`card-${project.id}`).w(width).flex_none().p(12).gap(9).rounded(10)
+        .bg(t.background.slice(0, 7)).border_1().border_color(`${project.color}55`)
+        .cursor_pointer().hover((s) => s.border_color(project.color)).tooltip(`Go to ${project.name}`)
+        .on_click(() => {
+          if (project.spaces[0]) run("space.select", { id: project.spaces[0] });
+          run("layout.select", { stack: "main-stack", child: "work" });
+        })
+        .child(h_flex().gap(10).items_center()
+          .child(projectMark(project, 28, "mods/gx7-home/house.svg"))
+          .child(div().flex_1().min_w(0).truncate().text_size(13.5).font_medium().text_color(t.foreground).child(project.name))
+          .child(div().flex_none().font_family("Geist Mono").text_size(10.5).text_color(t.dim).child(ago(latest(own)))))
+        .children(own.length ? own.slice(0, 2).map((session) => h_flex().id(`cs-${session.address}`).gap(8).items_center().px(4).mx(-4).py(3).rounded(6)
+          .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); goTo(session); })
+          .child(div().size(6).flex_none().rounded_full().bg(session.color))
+          .child(v_flex().flex_1().min_w(0)
+            .child(div().w_full().truncate().text_size(12).text_color(t.muted).child(session.name))
+            .child(div().w_full().truncate().text_size(11).text_color(tone(t, session.status)).child(session.doing))))
+          : [div().text_size(11.5).text_color(t.dim).child("No agent running")])
+        .when(own.length > 2, (el) => el.child(div().text_size(11).text_color(t.dim).child(`+${own.length - 2} more`)))));
   }
 
   agent() {
@@ -258,6 +307,8 @@ export default class GX7Home extends View {
     const space = this.space();
     const target = this.target(space);
     const machineState = this.machineState(target);
+    const list = sessions();
+    const cards = this.cards(t, list);
     if (machineState === "ready" && this.agentRequest?.target !== target && !checking()) this.loadAgents(target, cx);
     if (machineState !== "ready") this.agentRequest = null;
     return v_flex()
@@ -269,7 +320,7 @@ export default class GX7Home extends View {
         .justify_center()
         .px(24)
         .pb(40)
-      .child(div().mt(26).text_size(34).font_normal().text_color("#f2f2f2").child("What should we work on?"))
+      .child(this.greeting(t, list))
       .child(this.composer(t, space, target, machineState))
       .child(h_flex().mt(14).gap(8).items_center()
         .child(h_flex()
@@ -291,6 +342,7 @@ export default class GX7Home extends View {
           .on_click(() => openOverlay({ mod: "gx7-machines", kind: "popup", width: 232, height: 220 }))
           .child(svg(I(target ? "server" : "monitor")).size(12).flex_none().text_color(t.dim))
           .child(div().max_w(160).truncate().child(target || "Local"))
-          .child(svg(I("chevron-down")).size(10).flex_none().text_color(t.dim)))));
+          .child(svg(I("chevron-down")).size(10).flex_none().text_color(t.dim))))
+      .when(Boolean(cards), (el) => el.child(cards)));
   }
 }

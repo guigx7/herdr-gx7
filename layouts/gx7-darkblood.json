@@ -114,6 +114,18 @@
                         "fit": "cover"
                       },
                       "radius": 10
+                    },
+                    {
+                      "id": "overview",
+                      "type": "block",
+                      "content": {
+                        "mod": "gx7-overview"
+                      },
+                      "background": {
+                        "image": "mods/gx7-home/halftone-dracula-3.png",
+                        "fit": "cover"
+                      },
+                      "radius": 10
                     }
                   ],
                   "active": "work",
@@ -153,6 +165,7 @@
                     "px": 260
                   },
                   "min": 110,
+                  "hidden": true,
                   "background": "background",
                   "border": {
                     "width": 1,
@@ -164,8 +177,7 @@
                       "width": 1,
                       "color": "solid"
                     }
-                  },
-                  "hidden": true
+                  }
                 }
               ],
               "size": {

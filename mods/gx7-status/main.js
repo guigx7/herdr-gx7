@@ -178,15 +178,17 @@ export default class GX7Status extends View {
     const needs = list.filter((a) => a.status === "blocked" || a.status === "done").length;
     const working = list.filter((a) => a.status === "working").length;
     const root = layout();
-    const atHome = find(root, "main-stack")?.active === "home";
+    const place = find(root, "main-stack")?.active; // "work", "home" or "overview"
+    const atHome = place !== undefined && place !== "work";
     const tab = space?.tabs.find((item) => item.active)?.id;
     // This bar stays visible while Home is hidden, so it also sees native tab changes.
     if (atHome && this.atHome && tab && tab !== this.tab) {
       run("layout.select", { stack: "main-stack", child: "work" });
-    } else if (atHome && !this.atHome) {
+    } else if (place === "home" && this.place !== "home") {
       run("gx7-home.focus");
     }
     this.atHome = atHome;
+    this.place = place;
     this.tab = tab;
     const panel = find(root, "panel");
     const body = find(root, "panel-body");

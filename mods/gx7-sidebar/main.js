@@ -47,6 +47,12 @@ function showHome() {
   if (stack()?.active !== "home") run("layout.select", { stack: "main-stack", child: "home" });
 }
 
+// Every agent at a glance; a layout without that page has the list instead.
+function showAgents() {
+  if (!stack()?.children?.some((child) => child.id === "overview")) openOverlay({ mod: "agents", kind: "dialog", width: 420, height: 560 });
+  else run("layout.select", { stack: "main-stack", child: stack().active === "overview" ? "work" : "overview" });
+}
+
 function ago(ms) {
   if (!ms) return "";
   const minutes = Math.floor((Date.now() - ms) / 60000);
@@ -304,7 +310,13 @@ export default class GX7Sidebar extends View {
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => run("gx7-status.term-panel"))
           .child(svg(I("panel-bottom")).size(16)));
-      });
+      })
+      .child(div().flex_1())
+      .child(div().id("gx7-mark").px(8).py(6).flex_none().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Home")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(showHome)
+        .child(image(this.m("logo-small")).w(44).h(18)))
+      .child(div().flex_1())
+      .child(div().w(left + 52).flex_none());
   }
 
   // One row of icons, or a column of them on the rail.
@@ -343,7 +355,7 @@ export default class GX7Sidebar extends View {
       return v_flex().size_full().items_center().pt(2).gap(2)
         .child(cell("gx7-home", this.m("house"), showHome, "Home", atHome ? t.foreground : undefined))
         .child(cell("gx7-new", I("plus"), startSession, "New session"))
-        .child(cell("gx7-agents", I("circle-check"), () => openOverlay({ mod: "agents", kind: "dialog", width: 420, height: 560 }), needing ? `${needing} need attention` : "Agents", needing ? t.accent : working ? t.working : undefined))
+        .child(cell("gx7-agents", this.m("grid"), showAgents, needing ? `${needing} need attention` : "Agents", needing ? t.accent : working ? t.working : undefined))
         .child(cell("gx7-search", I("search"), search, "Search"))
         .child(cell("gx7-more", I("layers"), more, "More"));
     }
@@ -373,9 +385,9 @@ export default class GX7Sidebar extends View {
     return h_flex().size_full().gap(6).px(4).items_center()
       .child(cell("gx7-home", this.m("house"), "Home", showHome, { on: atHome }))
       .child(cell("gx7-new", I("plus"), "New session", startSession))
-      .child(cell("gx7-agents", I("circle-check"),
+      .child(cell("gx7-agents", this.m("grid"),
         needing ? `Agents: ${needing} need you` : working ? `Agents: ${working} working` : "Agents",
-        () => openOverlay({ mod: "agents", kind: "dialog", width: 420, height: 560 }), { count: needing, busy: working > 0 }))
+        showAgents, { on: stack()?.active === "overview", count: needing, busy: working > 0 }))
       .child(cell("gx7-search", I("search"), "Search tabs, projects and agents", search))
       .child(cell("gx7-more", I("layers"), "More", more));
   }

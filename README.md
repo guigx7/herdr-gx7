@@ -15,6 +15,8 @@ Um layout para o [Herdr](https://herdr.dev) feito para quem trabalha com **vári
 - **Limites do Claude no rodapé**: 5 horas e 7 dias, em barrinhas.
 - **Bordas que mostram o estado**: a linha do cabeçalho respira enquanto o agente trabalha, e a borda fica vermelha quando ele espera você.
 - **Brilho do projeto** *(Darkblood)*: uma luz fraca na cor do projeto atrás dos painéis.
+- **Tela inicial viva** (⌘⇧H): saudação, hora, um cartão por projeto com o que cada agente fez por último, e a caixa para começar uma sessão.
+- **Visão geral** (⌘⇧O): todos os agentes em grade, com o fim do que cada terminal mostra; quem espera você vem primeiro.
 - **Arquivo ao lado da sessão**: ⌘-clique em Files (ou o botão no topo do arquivo) abre o arquivo num painel com abas, que se atualiza quando o agente edita.
 - **PRs e CI**: o cartão do projeto mostra os PRs abertos e o estado dos checks do branch; clique abre no GitHub.
 - **Apelido, cor e ícone por projeto**: botão direito no projeto.

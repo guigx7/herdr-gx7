@@ -40,6 +40,13 @@
     "cmd-j": "gx7-status.term-panel",
     "ctrl-shift-`": "gx7-status.term-new",
     "cmd-w": "gx7-status.close-tab",
-    "cmd-d": "gx7-status.split-right"
+    "cmd-d": "gx7-status.split-right",
+    "cmd-shift-o": {
+      "command": "layout.select",
+      "args": {
+        "stack": "main-stack",
+        "child": "overview"
+      }
+    }
   }
 }

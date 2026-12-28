@@ -163,7 +163,7 @@ export class Terminals {
   }
 
   async open(cx, p) {
-    if (find(layout(), "main-stack")?.active === "home") run("layout.select", { stack: "main-stack", child: "work" });
+    if (find(layout(), "main-stack")?.active !== "work") run("layout.select", { stack: "main-stack", child: "work" });
     if (!p.set.groups.length) return this.create(cx, p);
     change(p.key, (set) => { set.open = true; });
     await this.focus(cx, this.current(p.set));
@@ -260,7 +260,7 @@ export class Terminals {
     }
     if (!command.startsWith("term-")) return false;
     if (!p) return true;
-    const showing = p.set.open && p.set.groups.length > 0 && find(layout(), "main-stack")?.active !== "home";
+    const showing = p.set.open && p.set.groups.length > 0 && find(layout(), "main-stack")?.active === "work";
     if (command === "term-toggle") { // Ctrl+`: from the session, go to it first
       if (showing && typing) this.hide(p); else await this.open(cx, p);
     } else if (command === "term-panel") {
