@@ -1,11 +1,11 @@
 // A project's own look: nickname, colour and icon. Opened by a right-click on
 // the project, with props { key, id, name, top, machine, color, space }. The
 // choices live in shared "gx7.custom", by repo (or by space outside one):
-// { name?, color?, icon?: { emoji } | { image } }.
+// { name?, color?, icon?: { emoji } | { image }, sound?: 1 to 6, or 0 for none }.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, openOverlay, pickFiles, props, setShared, shared, theme } from "herdr";
+import { appHome, checking, closeOverlay, exec, openOverlay, pickFiles, playSound, props, setShared, shared, theme } from "herdr";
 
 const KEY = "gx7.custom";
 const COLORS = ["#f04747", "#fb923c", "#fde047", "#a3e635", "#34d399", "#2dd4bf", "#7dd3fc", "#6a9bcc", "#818cf8", "#a78bfa", "#e879f9", "#fda4af"];
@@ -90,6 +90,11 @@ export default class GX7Project extends View {
         ...(this.logos ?? []).map((path) => tile(`i-${path}`, mine.icon?.image === path, () => this.set({ icon: { image: path } })).bg("#f4f4f5").child(image(path).w(24).h(24))),
         ...EMOJI.map((emoji) => tile(`i-${emoji}`, mine.icon?.emoji === emoji, () => this.set({ icon: { emoji } })).text_size(17).child(emoji)),
       ]))
+      .child(label("SOUND"))
+      .child(grid([[undefined, "Auto"], [1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"], [6, "6"], [0, "Off"]].map(([sound, text]) => div().id(`s-${text}`)
+        .h(26).min_w(26).px(text.length > 1 ? 8 : 0).flex().items_center().justify_center().rounded(7).border_1().border_color(mine.sound === sound ? t.accent : t.border)
+        .bg(mine.sound === sound ? t.selected : t.surface).text_size(11).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover))
+        .on_click(() => { this.set({ sound }); if (sound) playSound(`mods/gx7-status/sounds/done-${sound}.mp3`); }).child(text))))
       .child(div().h(8).flex_none())
       .child(link("i-file", "mods/workspace-chrome/folder.svg", "Choose an image…", (_e, cx) => this.pick(cx)))
       .when(Boolean(p.space), (el) => el.child(link("p-more", "mods/workspace-chrome/layers.svg", "Worktrees, rename and close…", () => {

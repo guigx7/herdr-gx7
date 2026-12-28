@@ -4,6 +4,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { Sounds } from "./sounds.js";
 import { readUsage, usageMeters } from "./usage.js";
 import { Terminals, find, project, scriptButtons, setOf, terminalBar } from "./terminals.js";
 import { checking, spaces, agents, theme, run, window, keys, layout, openOverlay, nextCommand, shared, setShared, props, panes } from "herdr";
@@ -33,6 +34,8 @@ export default class GX7Status extends View {
     });
     look(cx);
     cx.timer.every(60000, look);
+    const sounds = new Sounds();
+    cx.timer.every(700, () => sounds.look());
     // Herdr delivers commands only to visible mods, so listen outside the sidebar.
     cx.spawn(async (cx) => {
       for (;;) {

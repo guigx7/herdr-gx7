@@ -804,7 +804,7 @@ export default class GX7Sidebar extends View {
           cx.notify();
         })
       )
-      .on_mouse_down("right", () => openOverlay({ mod: "gx7-project", kind: "popup", width: 268, height: 420,
+      .on_mouse_down("right", () => openOverlay({ mod: "gx7-project", kind: "popup", width: 268, height: 500,
         props: { key: group.key, name: group.plain, top: group.git?.top ?? null, machine: machine ?? null, space: main?.id ?? null } }))
       .child(this.small(t, `fold-${id}`, I(folded ? "chevron-right" : "chevron-down"), folded ? "Show sessions" : "Hide sessions", fold).ml(-2).mr(-4))
       .child(this.mark(group.name, colors[id] ?? COLORS[0], this.logos.get(group.git?.repo), 26, group.look.icon))
@@ -847,7 +847,7 @@ export default class GX7Sidebar extends View {
     const colors = { ...given };
     for (const group of all) if (group.look.color) colors[group.id] = group.look.color;
     // What the other GX7 mods need to know about each project.
-    const known = all.map((group) => ({ id: group.id, name: group.name, color: colors[group.id] ?? COLORS[0],
+    const known = all.map((group) => ({ id: group.id, key: group.key, name: group.name, sound: group.look.sound ?? null, color: colors[group.id] ?? COLORS[0],
       logo: group.look.icon?.image ?? this.logos.get(group.git?.repo) ?? null, emoji: group.look.icon?.emoji ?? null, top: group.git?.top ?? null, machine: (group.main ?? group.trees[0]).machine,
       spaces: [...(group.main ? [group.main] : []), ...group.trees].map((space) => space.id) }));
     if (!checking() && JSON.stringify(shared("gx7.projects")) !== JSON.stringify(known)) setShared("gx7.projects", known);

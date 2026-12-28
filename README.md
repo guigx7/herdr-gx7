@@ -15,6 +15,8 @@ Um layout para o [Herdr](https://herdr.dev) feito para quem trabalha com **vári
 - **Limites do Claude no rodapé**: 5 horas e 7 dias, em barrinhas.
 - **Bordas que mostram o estado**: a linha do cabeçalho respira enquanto o agente trabalha, e a borda fica vermelha quando ele espera você.
 - **Brilho do projeto** *(Darkblood)*: uma luz fraca na cor do projeto atrás dos painéis.
+- **Sons por projeto**: "terminou" e "preciso de você", em seis timbres; cada projeto ganha um, e dá para trocar ou calar no botão direito.
+- **Monaspace Neon** no terminal *(Darkblood)*, incluída.
 - **Tela inicial viva** (⌘⇧H): saudação, hora, um cartão por projeto com o que cada agente fez por último, e a caixa para começar uma sessão.
 - **Visão geral** (⌘⇧O): todos os agentes em grade, com o fim do que cada terminal mostra; quem espera você vem primeiro.
 - **Arquivo ao lado da sessão**: ⌘-clique em Files (ou o botão no topo do arquivo) abre o arquivo num painel com abas, que se atualiza quando o agente edita.
@@ -52,6 +54,8 @@ O instalador guarda em `~/.config/herdr-app-backups` tudo o que substituir, e os
 Mods do Herdr são código com acesso ao seu computador. O GX7:
 
 - roda `git` (listas de arquivos, raiz do projeto), `sips` (reduz o logo do projeto) e `hc` (cria e encerra os terminais do painel);
+- lê o fim da tela dos terminais dos agentes, só com a visão geral aberta;
+- troca, no `settings.json` do Herdr, os dois sons de aviso por um arquivo mudo (se você não tiver escolhido outros), porque quem toca é o GX7. Em outro layout os avisos ficam mudos: apague `sounds.done` e `sounds.blocked` para voltar aos originais;
 - roda `gh pr list` nos projetos abertos, a cada 90 segundos e só com a janela à vista (usa a rede e o seu login do `gh`; sem `gh`, nada aparece);
 - lê o arquivo que você abre ao lado de novo a cada 3 segundos;
 - lê o `package.json` do projeto, para os botões de comando;
