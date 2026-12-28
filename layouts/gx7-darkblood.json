@@ -16,7 +16,7 @@
             }
           },
           "size": {
-            "px": 36
+            "px": 46
           },
           "window_drag": true
         },
@@ -60,7 +60,10 @@
               "min": 220,
               "max": 6000,
               "background": "canvas",
-              "padding": 10
+              "padding": [
+                0,
+                10
+              ]
             },
             {
               "id": "main-column",
@@ -98,10 +101,7 @@
                           "lone": true
                         }
                       },
-                      "padding": [
-                        10,
-                        0
-                      ]
+                      "padding": 0
                     },
                     {
                       "id": "home",
@@ -121,10 +121,7 @@
                       "content": {
                         "mod": "gx7-overview"
                       },
-                      "background": {
-                        "image": "mods/gx7-home/halftone-dracula-3.png",
-                        "fit": "cover"
-                      },
+                      "background": "background",
                       "radius": 10
                     }
                   ],
@@ -192,7 +189,8 @@
               "divider": {
                 "width": 1,
                 "color": "#00000000"
-              }
+              },
+              "gap": 10
             }
           ],
           "gap": 0
@@ -208,7 +206,7 @@
             }
           },
           "size": {
-            "px": 26
+            "px": 36
           }
         }
       ]
@@ -257,19 +255,6 @@
             "weight": 1
           },
           "min": 120
-        },
-        {
-          "id": "sidebar-footer",
-          "type": "block",
-          "content": {
-            "mod": "gx7-sidebar",
-            "props": {
-              "part": "foot"
-            }
-          },
-          "size": {
-            "px": 60
-          }
         }
       ],
       "size": {
@@ -300,7 +285,7 @@
   "titlebar": "none",
   "traffic_lights": [
     16,
-    11
+    16
   ],
   "preview": "layouts/gx7-darkblood.svg",
   "window_blur": true

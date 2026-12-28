@@ -229,9 +229,14 @@ export default class GX7Sidebar extends View {
       .when(Boolean(action), (el) => el.child(svg(I(open ? "chevron-down" : "chevron-right")).size(11).flex_none()));
   }
 
+  // Without a footer in the layout, its buttons live up here.
   head(t, compact) {
     const w = window();
-    if (compact) return v_flex().size_full().bg(t.chrome);
+    const alone = !find(layout(), "sidebar-footer");
+    if (compact) return v_flex().size_full().bg(t.chrome).items_center().justify_center()
+      .when(alone, (el) => el.child(div().id("gx7-unfold").size(26).flex().items_center().justify_center().rounded(7)
+        .text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Show the sidebar")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(toggleRail).child(svg(I("panel-right")).size(16))));
     const icon = (id, name, action, tip) => div()
       .id(id)
       .size(26)
@@ -271,6 +276,8 @@ export default class GX7Sidebar extends View {
       .child(div().flex_1())
       .child(icon("gx7-prev", I("chevron-left"), () => run("space.prev"), "Previous project"))
       .child(icon("gx7-next", I("chevron-right"), () => run("space.next"), "Next project"))
+      .when(alone, (el) => el.child(icon("gx7-settings", I("settings"), () => run("app.settings"), updates()?.app?.ready ? "Settings: an update is ready" : "Settings")
+        .relative().when(Boolean(updates()?.app?.ready), (gear) => gear.child(div().absolute().top(3).right(3).size(5).rounded_full().bg(t.accent)))))
       .when(Boolean(w?.buttons), (el) => el
         .child(icon("gx7-minimize", "mods/tabs/win-min.svg", () => run("window.minimize"), "Minimize"))
         .child(icon("gx7-maximize", w.maximized ? "mods/tabs/win-restore.svg" : "mods/tabs/win-max.svg",
@@ -310,18 +317,12 @@ export default class GX7Sidebar extends View {
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => run("gx7-status.term-panel"))
           .child(svg(I("panel-bottom")).size(16)));
-      })
-      .child(div().flex_1())
-      .child(div().id("gx7-mark").px(8).py(6).flex_none().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Home")
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(showHome)
-        .child(image(this.m("logo-small")).w(44).h(18)))
-      .child(div().flex_1())
-      .child(div().w(left + 52).flex_none());
+      });
   }
 
   // One row of icons, or a column of them on the rail.
   fitNav(compact) {
-    const px = compact ? 156 : 46;
+    const px = compact ? (find(layout(), "sidebar-footer") ? 156 : 186) : 46;
     const now = find(layout(), "sidebar-nav")?.size?.px;
     if (checking() || now === undefined || now === px || this.navPx === px) return;
     this.navPx = px;
@@ -355,9 +356,10 @@ export default class GX7Sidebar extends View {
       return v_flex().size_full().items_center().pt(2).gap(2)
         .child(cell("gx7-home", this.m("house"), showHome, "Home", atHome ? t.foreground : undefined))
         .child(cell("gx7-new", I("plus"), startSession, "New session"))
-        .child(cell("gx7-agents", this.m("grid"), showAgents, needing ? `${needing} need attention` : "Agents", needing ? t.accent : working ? t.working : undefined))
+        .child(cell("gx7-agents", this.m("robot"), showAgents, needing ? `${needing} need attention` : "Agents", needing ? t.accent : working ? t.working : undefined))
         .child(cell("gx7-search", I("search"), search, "Search"))
-        .child(cell("gx7-more", I("layers"), more, "More"));
+        .child(cell("gx7-more", I("layers"), more, "More"))
+        .when(!find(layout(), "sidebar-footer"), (el) => el.child(cell("gx7-settings", I("settings"), () => run("app.settings"), "Settings")));
     }
     const cell = (id, icon, label, action, { on = false, count = 0, busy = false } = {}) => div()
       .id(id)
@@ -385,7 +387,7 @@ export default class GX7Sidebar extends View {
     return h_flex().size_full().gap(6).px(4).items_center()
       .child(cell("gx7-home", this.m("house"), "Home", showHome, { on: atHome }))
       .child(cell("gx7-new", I("plus"), "New session", startSession))
-      .child(cell("gx7-agents", this.m("grid"),
+      .child(cell("gx7-agents", this.m("robot"),
         needing ? `Agents: ${needing} need you` : working ? `Agents: ${working} working` : "Agents",
         showAgents, { on: stack()?.active === "overview", count: needing, busy: working > 0 }))
       .child(cell("gx7-search", I("search"), "Search tabs, projects and agents", search))

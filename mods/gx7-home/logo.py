@@ -3,8 +3,7 @@
 
     python3 logo.py
 
-Writes logo-2.svg beside this script, and logo-small.svg in gx7-sidebar: at the
-size of the top bar the dots have to touch to read as letters.
+Writes logo-2.svg beside this script.
 """
 from pathlib import Path
 
@@ -35,5 +34,3 @@ def draw(size, grow):
 
 here = Path(__file__).resolve().parent
 (here / "logo-2.svg").write_text(draw(3.6, 1.2))
-if (here.parent / "gx7-sidebar").is_dir():
-    (here.parent / "gx7-sidebar" / "logo-small.svg").write_text(draw(5.4, 0.4))
