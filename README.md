@@ -19,6 +19,7 @@ Um layout para o [Herdr](https://herdr.dev) feito para quem trabalha com **vári
 - **Monaspace Neon** no terminal *(Darkblood)*, incluída.
 - **Tela inicial viva** (⌘⇧H): saudação, hora, um cartão por projeto com o que cada agente fez por último, e a caixa para começar uma sessão.
 - **Agentes** (⌘⇧O): um grafo vivo com projetos, sessões e os subagentes que cada uma chamou, com luz correndo nas linhas de quem trabalha. Passe o mouse para os detalhes, clique para ir, arraste, use a roda para o zoom. Em "Cards", o fim do que cada terminal mostra.
+- **Abrir projeto** (o `+` de Projects): busca nas pastas em que você já trabalhou, vindas do Claude Code e do Zed, e um botão para escolher no Finder.
 - **Arquivo ao lado da sessão**: ⌘-clique em Files (ou o botão no topo do arquivo) abre o arquivo num painel com abas, que se atualiza quando o agente edita.
 - **PRs e CI**: o cartão do projeto mostra os PRs abertos e o estado dos checks do branch; clique abre no GitHub.
 - **Apelido, cor e ícone por projeto**: botão direito no projeto.
@@ -58,6 +59,7 @@ Mods do Herdr são código com acesso ao seu computador. O GX7:
 - troca, no `settings.json` do Herdr, os dois sons de aviso por um arquivo mudo (se você não tiver escolhido outros), porque quem toca é o GX7. Em outro layout os avisos ficam mudos: apague `sounds.done` e `sounds.blocked` para voltar aos originais;
 - roda `gh pr list` nos projetos abertos, a cada 90 segundos e só com a janela à vista (usa a rede e o seu login do `gh`; sem `gh`, nada aparece);
 - lê o arquivo que você abre ao lado de novo a cada 3 segundos;
+- lê, ao abrir o `+` de Projects, a lista de projetos do `~/.claude.json` e as pastas recentes no banco do Zed (com `sqlite3`, só leitura);
 - lê o `package.json` do projeto, para os botões de comando;
 - lê o `~/.claude.json` a cada minuto, só pelos números dos limites de uso;
 - lê, em `~/.claude`, os registros das sessões abertas do Claude Code para saber a cor de cada uma, e digita `/color <cor>` uma vez em cada sessão nova.

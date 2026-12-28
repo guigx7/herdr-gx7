@@ -548,6 +548,7 @@ export default class GX7Sidebar extends View {
       return { space, key: cwd ? JSON.stringify([space.machine, cwd]) : null };
     });
     this.lookUp([...new Set(places.map((p) => p.key))], cx);
+    this.known = places.every(({ key }) => !key || this.git.has(key)); // every folder asked about its repo
     const rows = places.map(({ space, key }) => ({ space, git: this.git.get(key) ?? null }));
     const mains = new Map();
     const groups = [];
@@ -852,7 +853,7 @@ export default class GX7Sidebar extends View {
     const known = all.map((group) => ({ id: group.id, key: group.key, name: group.name, sound: group.look.sound ?? null, color: colors[group.id] ?? COLORS[0],
       logo: group.look.icon?.image ?? this.logos.get(group.git?.repo) ?? null, emoji: group.look.icon?.emoji ?? null, top: group.git?.top ?? null, machine: (group.main ?? group.trees[0]).machine,
       spaces: [...(group.main ? [group.main] : []), ...group.trees].map((space) => space.id) }));
-    if (!checking() && JSON.stringify(shared("gx7.projects")) !== JSON.stringify(known)) setShared("gx7.projects", known);
+    if (!checking() && this.known && JSON.stringify(shared("gx7.projects")) !== JSON.stringify(known)) setShared("gx7.projects", known);
     const members = (group) => [...(group.main ? [group.main] : []), ...group.trees];
     const current = all.find((group) => members(group).some((space) => space.active));
     const shown = this.mine && current ? [current] : all;
@@ -864,7 +865,7 @@ export default class GX7Sidebar extends View {
           localStorage.setItem("gx7.mine", this.mine ? "1" : "0");
           cx.notify();
         }).when(this.mine, (el) => el.text_color(t.accent)))
-        .child(this.small(t, "projects-new", I("plus"), "New project", () => run("space.new"))))];
+        .child(this.small(t, "projects-new", I("plus"), "Open a project", () => openOverlay({ mod: "gx7-open", kind: "popup", width: 320, height: 460 }))))];
     const settled = [];
     const order = [];
     for (const group of shown) {
