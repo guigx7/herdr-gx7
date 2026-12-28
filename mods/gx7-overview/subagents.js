@@ -7,8 +7,8 @@ import { exec, shared } from "herdr";
 const MOST = 60; // newest per session
 const QUIET = 10 * 60000; // an unfinished one this long silent was cut off
 
-// For each transcript: "S<path>", then per subagent its id, when its own
-// transcript last grew, when it began, the tool it used last, and its note. One
+// For each transcript: "S<path>", then per subagent its id, when it last
+// spoke, when it began, the tool it used last, and its note. One
 // perl for them all: a process per file took a second for a busy session.
 const READ = String.raw`
 for my $file (@ARGV) {
@@ -31,12 +31,13 @@ for my $file (@ARGV) {
     (my $note = <$m>) =~ s/[\n\t]//g;
     my ($since, $tool) = ($born{$name} || $at, "");
     if (open(my $log, "<", "$dir/$name.jsonl")) {
-      if ($note !~ /"finished":true/) {
-        my $size = -s $log;
-        seek($log, $size > 60000 ? $size - 60000 : 0, 0);
-        my $end = <$log>;
-        $tool = $1 while $end =~ /"type":"tool_use","id":"[^"]*","name":"([^"]*)"/g;
-      }
+      # Its last message says when it ended: the file may be touched much later.
+      my $size = -s $log;
+      seek($log, $size > 60000 ? $size - 60000 : 0, 0);
+      my $end = <$log>;
+      my $last = rindex($end, '"timestamp":"');
+      if ($last >= 0 && substr($end, $last, 40) =~ /(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+)/) { $at = timegm($6, $5, $4, $3, $2 - 1, $1); }
+      if ($note !~ /"finished":true/) { $tool = $1 while $end =~ /"type":"tool_use","id":"[^"]*","name":"([^"]*)"/g; }
     }
     print "A\t$name\t$at $since\t$tool\t$note\n";
   }
@@ -47,7 +48,7 @@ export async function readSubagents() {
   const files = shared("gx7.transcripts") ?? {};
   const list = Object.entries(files);
   if (!list.length) return new Map();
-  const r = await exec("perl", ["-e", READ, ...list.map(([, file]) => file)], { timeout: 10000 });
+  const r = await exec("perl", ["-MTime::Local=timegm", "-e", READ, ...list.map(([, file]) => file)], { timeout: 10000 });
   if (r.code !== 0) return new Map();
   const by = new Map();
   let own = null;
@@ -63,5 +64,5 @@ export async function readSubagents() {
         type: meta.agentType ?? "", model: meta.model && meta.model !== "inherit" ? meta.model : null, state, at, since, tool: tool || null });
     } catch {}
   }
-  return new Map(list.map(([address, file]) => [address, by.get(file) ?? []]));
+  return new Map(list.map(([address, file]) => [address, (by.get(file) ?? []).sort((a, b) => b.at - a.at)]));
 }
