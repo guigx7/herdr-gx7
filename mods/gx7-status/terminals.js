@@ -8,7 +8,7 @@
 
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, terminals, focused, exec, hc, home, layout, notify, openOverlay, readTextFile, run, shared, setShared, theme } from "herdr";
+import { spaces, panes, terminals, focused, exec, hc, home, layout, notify, openOverlay, readTextFile, run, shared, setShared, theme, window } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const KEY = "gx7.terminals"; // { sets: { <project>: { open, groups: [[address]], active } }, tall, px }
@@ -124,7 +124,8 @@ export class Terminals {
     // The block takes a moment to be on screen.
     for (let i = 0; i < 20 && !find(layout(), nodeId(address)); i++) await cx.sleep(50);
     await cx.sleep(60);
-    run("pane.focus", { terminal: address });
+    // Behind another window nothing is drawn, and there is no block to focus yet.
+    if (find(layout(), nodeId(address)) && window()?.visible !== false) run("pane.focus", { terminal: address });
   }
 
   back(p) {

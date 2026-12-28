@@ -79,7 +79,7 @@ export default class Pane extends View {
     const t = theme();
     const p = this.me();
     if (!p) return div();
-    const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
+    const name = p.name || (p.mod === "gx7-viewer" && "Files") || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
     const color = shared("gx7.palette")?.[p.tab];
     const pic = p.program && color
       ? div().size(20).flex_none().flex().items_center().justify_center().rounded(5).bg(color).child(glyphOn(p.program, color, p.program.key === "claude" ? 15 : 13))

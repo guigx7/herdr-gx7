@@ -49,9 +49,9 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
 
 function location() {
   const space = spaces().find((s) => s.active), typing = focused();
-  // The terminal panel isn't a session: keep showing the session's folder.
+  // The terminal panel and a file beside it aren't the session: keep showing the session's folder.
   const tab = space?.tabs.find((item) => item.active)?.id;
-  const f = typing?.pane === null ? panes().find((p) => p.tab === tab && p.terminal) ?? typing : typing;
+  const f = typing && (typing.pane === null || panes().some((p) => p.pane === typing.pane && p.mod)) ? panes().find((p) => p.tab === tab && p.terminal) ?? typing : typing;
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };

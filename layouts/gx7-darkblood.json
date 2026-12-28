@@ -153,7 +153,6 @@
                     "px": 260
                   },
                   "min": 110,
-                  "hidden": true,
                   "background": "background",
                   "border": {
                     "width": 1,
@@ -165,7 +164,8 @@
                       "width": 1,
                       "color": "solid"
                     }
-                  }
+                  },
+                  "hidden": true
                 }
               ],
               "size": {

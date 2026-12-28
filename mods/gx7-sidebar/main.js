@@ -9,6 +9,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, panes, machines, run, openOverlay, theme, layout, window, home, props, shared, setShared, nextCommand, updates, settings, exec, checking, setAgentOrder, appHome, terminals } from "herdr";
+import { Pulls } from "./pulls.js";
 import { ClaudeSync, CLAUDE_COLORS, claudeColor, isClaude } from "./claude.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -151,6 +152,10 @@ function freshColor(used) {
   const best = free.map((c) => [far(c), c]).sort((a, b) => b[0] - a[0]).slice(0, used.length ? 3 : free.length);
   return best[Math.floor(Math.random() * best.length)][1];
 }
+
+// A space's branch. Herdr names the focused pane's, which a mod pane (a file
+// beside the session) hasn't: then it is the branch of a terminal there.
+const branchOf = (space) => space?.branch ?? panes().find((p) => p.branch && space?.tabs.some((tab) => tab.id === p.tab))?.branch ?? null;
 
 export default class GX7Sidebar extends View {
   init(_props, cx) {
@@ -439,7 +444,10 @@ export default class GX7Sidebar extends View {
   }
 
   // A project's mark: its logo on a light tile, a house for home, else initials.
-  mark(name, color, logo, size = 20) {
+  mark(name, color, logo, size = 20, icon = null) {
+    if (icon?.emoji) return div().size(size).flex_none().flex().items_center().justify_center().rounded(6)
+      .bg(blend(color, 0.32)).text_size(Math.round(size * 0.58)).child(icon.emoji);
+    logo = icon?.image ?? logo;
     const tile = div().size(size).flex_none().flex().items_center().justify_center().rounded(6).overflow_hidden();
     if (logo) return tile.bg("#f4f4f5").child(image(logo).w(size - 4).h(size - 4));
     tile.bg(color).text_color(ink(color));
@@ -672,15 +680,34 @@ export default class GX7Sidebar extends View {
         .child(time)));
   }
 
+  // A branch's pull request with its checks; or, for a project whose branch has
+  // none, how many are open.
+  pull(t, git, branch, machine, count) {
+    const { list, web } = this.pulls?.of(machine ?? null, git.top) ?? { list: [] };
+    const pr = list.find((one) => one.branch === branch);
+    if (!pr && !(count && list.length)) return null;
+    const color = !pr ? t.dim : pr.checks === "bad" ? t.blocked : pr.checks === "wait" ? t.working : pr.checks === "ok" ? t.done : t.muted;
+    const words = pr && [`#${pr.number} ${pr.title}`, pr.draft && "draft", { ok: "checks passed", bad: "checks failed", wait: "checks running" }[pr.checks],
+      { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", REVIEW_REQUIRED: "needs review" }[pr.review]].filter(Boolean).join(" · ");
+    return h_flex().id(`pull-${git.top}-${branch}`).h(18).px(4).flex_none().gap(3).items_center().rounded(5).text_color(color)
+      .cursor_pointer().hover((s) => s.bg(t.raised)).tooltip(words ?? `${list.length} open pull request${list.length > 1 ? "s" : ""}`)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [pr?.url ?? web]).catch(() => {}); })
+      .child(svg(this.m("pull")).size(11).flex_none())
+      .child(div().font_family("Geist Mono").text_size(10).child(pr ? `#${pr.number}` : String(list.length)))
+      .when(Boolean(pr?.checks), (el) => el.child(div().size(5).rounded_full().bg(color)
+        .when(pr.checks === "wait", (dot) => dot.loop("opacity", { from: 0.35, to: 1, period: 1300 }))));
+  }
+
   newIn(space) {
     return () => { run("space.select", { id: space.id }); showWork(); startSession(); };
   }
 
   // A worktree under its project: its branch, then its sessions.
-  tree(t, space) {
+  tree(t, space, git) {
     const id = `tree-${space.id}`;
     const hovered = this.hovered === id;
-    const label = space.named ? space.name : space.branch ?? space.name;
+    const label = space.named ? space.name : branchOf(space) ?? space.name;
     return h_flex()
       .id(id)
       .h(26)
@@ -696,11 +723,15 @@ export default class GX7Sidebar extends View {
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_hover(this.hover(id))
-      .tooltip(`Worktree ${space.branch ?? space.name}`)
+      .tooltip(`Worktree ${branchOf(space) ?? space.name}`)
       .on_click(() => { run("space.select", { id: space.id }); showWork(); })
       .on_mouse_down("right", () => openOverlay({ mod: "menu", kind: "popup", width: 220, height: 300, props: { tab: "space", target: { id: space.id } } }))
       .child(svg(I("branch")).size(11).flex_none().text_color(t.dim))
       .child(div().flex_1().min_w(0).truncate().child(label))
+      .when(!hovered && Boolean(git), (el) => {
+        const chip = this.pull(t, git, branchOf(space), space.machine, false);
+        return chip ? el.child(chip) : el;
+      })
       .when(hovered, (el) => el.child(this.small(t, `tree-new-${space.id}`, I("plus"), "New session in this worktree", this.newIn(space))));
   }
 
@@ -711,7 +742,8 @@ export default class GX7Sidebar extends View {
     const hovered = this.hovered === id;
     const active = main?.active || (folded && group.trees.some((space) => space.active));
     const machine = (main ?? group.trees[0]).machine;
-    const branch = !folded && main?.branch && main.branch !== "main" && main.branch !== "master" ? main.branch : null;
+    const on = main ? branchOf(main) : null;
+    const branch = !folded && on !== "main" && on !== "master" ? on : null;
     const from = list.findIndex((space) => space.id === this.pressed);
     const at = main ? list.indexOf(main) : -1;
     const target = this.pressed !== null && main && this.over === main.id && this.pressed !== main.id;
@@ -759,9 +791,11 @@ export default class GX7Sidebar extends View {
           }
           cx.notify();
         })
-        .on_mouse_down("right", () => openOverlay({ mod: "menu", kind: "popup", width: 220, height: 300, props: { tab: "space", target: { id: main.id } } })))
+      )
+      .on_mouse_down("right", () => openOverlay({ mod: "gx7-project", kind: "popup", width: 268, height: 420,
+        props: { key: group.key, name: group.plain, top: group.git?.top ?? null, machine: machine ?? null, space: main?.id ?? null } }))
       .child(this.small(t, `fold-${id}`, I(folded ? "chevron-right" : "chevron-down"), folded ? "Show sessions" : "Hide sessions", fold).ml(-2).mr(-4))
-      .child(this.mark(group.name, colors[id] ?? COLORS[0], this.logos.get(group.git?.repo), 26))
+      .child(this.mark(group.name, colors[id] ?? COLORS[0], this.logos.get(group.git?.repo), 26, group.look.icon))
       .child(div().flex_1().min_w(0).truncate().child(group.name))
       .when(Boolean(machine), (el) => el.child(h_flex().id(`machine-${id}`).flex_none().gap(4).items_center()
         .child(div().font_family("Geist Mono").text_size(10).text_color(t.dim).max_w(64).truncate().child(machine))
@@ -770,6 +804,10 @@ export default class GX7Sidebar extends View {
       .when(Boolean(branch) && !hovered, (el) => el.child(h_flex().flex_none().gap(3).items_center()
         .child(svg(I("branch")).size(10).flex_none().text_color(t.dim))
         .child(div().font_family("Geist Mono").text_size(10).text_color(t.dim).max_w(80).truncate().child(branch))))
+      .when(Boolean(group.git) && !hovered, (el) => {
+        const chip = this.pull(t, group.git, on, machine, true);
+        return chip ? el.child(chip) : el;
+      })
       .child(this.counts(t, tabs, folded))
       .when(hovered && main !== null, (el) => el.child(this.small(t, `new-${id}`, I("plus"), "New session in this project", this.newIn(main))));
   }
@@ -782,12 +820,23 @@ export default class GX7Sidebar extends View {
     for (const pane of panes()) if (pane.program?.agent && !lead.get(pane.tab)?.program?.agent) lead.set(pane.tab, pane);
     this.reports = new Map(terminals().map((terminal) => [terminal.address, terminal.report]));
     const all = this.groups(list, lead, this.cx);
-    for (const group of all) this.findLogo(group.git, this.cx);
-    const colors = this.colors([...all.map((group) => group.id), ...list.flatMap((space) => space.tabs.map((tab) => tab.id))],
+    const custom = shared("gx7.custom") ?? {};
+    for (const group of all) {
+      this.findLogo(group.git, this.cx);
+      group.key = group.git?.repo ?? group.id;
+      group.plain = group.name;
+      group.look = custom[group.key] ?? {};
+      group.name = group.look.name ?? group.name;
+    }
+    this.pulls ??= new Pulls();
+    if (!checking()) this.pulls.look(all.filter((group) => group.git).map((group) => ({ machine: (group.main ?? group.trees[0]).machine ?? null, top: group.git.top })), this.cx);
+    const given = this.colors([...all.map((group) => group.id), ...list.flatMap((space) => space.tabs.map((tab) => tab.id))],
       new Set(agents().filter(isClaude).map((agent) => agent.tab)));
+    const colors = { ...given };
+    for (const group of all) if (group.look.color) colors[group.id] = group.look.color;
     // What the other GX7 mods need to know about each project.
     const known = all.map((group) => ({ id: group.id, name: group.name, color: colors[group.id] ?? COLORS[0],
-      logo: this.logos.get(group.git?.repo) ?? null, top: group.git?.top ?? null, machine: (group.main ?? group.trees[0]).machine,
+      logo: group.look.icon?.image ?? this.logos.get(group.git?.repo) ?? null, emoji: group.look.icon?.emoji ?? null, top: group.git?.top ?? null, machine: (group.main ?? group.trees[0]).machine,
       spaces: [...(group.main ? [group.main] : []), ...group.trees].map((space) => space.id) }));
     if (!checking() && JSON.stringify(shared("gx7.projects")) !== JSON.stringify(known)) setShared("gx7.projects", known);
     const members = (group) => [...(group.main ? [group.main] : []), ...group.trees];
@@ -818,7 +867,7 @@ export default class GX7Sidebar extends View {
       const inside = [];
       if (group.main) for (const tab of open(group.main)) inside.push(this.session(t, group.main, tab, lead, 21, false, colors));
       for (const space of group.trees) {
-        inside.push(this.tree(t, space));
+        inside.push(this.tree(t, space, group.git));
         for (const tab of open(space)) inside.push(this.session(t, space, tab, lead, 32, false, colors));
       }
       card.child(v_flex().relative().pb(4).gap(1)

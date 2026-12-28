@@ -1,7 +1,7 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, nextCommand, checking, home } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, shared, setShared, nextCommand, checking, home, run } from "herdr";
 import { fileIcon, folderIcon } from "./icons.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -50,9 +50,9 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
 
 function location() {
   const space = spaces().find((s) => s.active), typing = focused();
-  // The terminal panel isn't a session: keep showing the session's folder.
+  // The terminal panel and a file beside it aren't the session: keep showing the session's folder.
   const tab = space?.tabs.find((item) => item.active)?.id;
-  const f = typing?.pane === null ? panes().find((p) => p.tab === tab && p.terminal) ?? typing : typing;
+  const f = typing && (typing.pane === null || panes().some((p) => p.pane === typing.pane && p.mod)) ? panes().find((p) => p.tab === tab && p.terminal) ?? typing : typing;
   const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id };
@@ -186,7 +186,7 @@ export default class Files extends View {
       const cut = path.lastIndexOf("/"), mark = this.marks[under(this.root, path)];
       return h_flex().id(`hit-${path}`).h(38).flex_none().px(8).gap(8).items_center().rounded(7).cursor_pointer()
         .when(i === this.at, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).tooltip(path)
-        .on_click((_e, cx) => { this.at = i; this.show(path, cx); cx.notify(); })
+        .on_click((e, cx) => { this.at = i; this.open(path, e, cx); cx.notify(); })
         .child(image(fileIcon(path)).w(16).h(16).flex_none())
         .child(v_flex().flex_1().min_w(0)
           .child(div().w_full().truncate().child(path.slice(cut + 1)))
@@ -338,6 +338,27 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // Opens a file in a pane beside the session, with the ones already there.
+  beside(path, cx) {
+    const tab = spaces().find((s) => s.active)?.tabs.find((item) => item.active)?.id;
+    if (!tab || !this.root) return;
+    const all = shared("gx7.viewer") ?? {}, was = all[tab];
+    const same = was && was.root === this.root && (was.on ?? null) === (this.on ?? null);
+    const list = same ? [...was.list] : [];
+    if (!list.includes(path)) list.push(path);
+    const open = new Set(spaces().flatMap((s) => s.tabs.map((item) => item.id)));
+    setShared("gx7.viewer", { ...Object.fromEntries(Object.entries(all).filter(([id]) => open.has(id))), [tab]: { root: this.root, on: this.on ?? null, list, at: list.indexOf(path) } });
+    if (this.file) { this.show(null); cx?.notify(); }
+    if (panes().some((p) => p.tab === tab && p.mod === "gx7-viewer")) return;
+    const lead = panes().find((p) => p.tab === tab && p.terminal);
+    run("pane.split", { direction: "right", mod: "gx7-viewer", props: { tab }, ...(lead && { pane: lead.pane }) });
+  }
+
+  // A plain click shows the file here; with Cmd it opens beside the session.
+  open(path, e, cx) {
+    if (e?.modifiers?.platform || e?.modifiers?.cmd) this.beside(path, cx); else this.show(path, cx);
+  }
+
   show(path, cx) {
     this.code?.release(); this.code = null; this.file = path; this.fileError = null;
     // The status bar widens the panel while a file is open.
@@ -365,7 +386,7 @@ export default class Files extends View {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[under(this.root, path)];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
+        .on_click((e, cx) => entry.dir ? this.toggle(path, cx) : this.open(path, e, cx))
         .child(entry.dir ? svg(`mods/gx7-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(image(entry.dir ? folderIcon(path, open) : fileIcon(path)).w(16).h(16).flex_none())
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
@@ -388,7 +409,10 @@ export default class Files extends View {
         .when(!bare, el => el.border_b(1).border_color(t.border))
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
         .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? "")))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? ""))
+        .when(Boolean(this.file), el => el.child(div().id("files-beside").size(24).flex_none().flex().items_center().justify_center().rounded(6)
+          .text_color(t.muted).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("Open beside the session (⌘-click a file)")
+          .on_click((_e, cx) => this.beside(this.file, cx)).child(svg("mods/pane/split-right.svg").size(14)))))
       .when(!this.file && Boolean(this.root), el => el.child(this.searchBar(t)))
       .when(!this.file && Boolean(this.query), el => el.child(v_flex().id("files-hits").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.results(t))))
       .when(!this.file && !this.query, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))

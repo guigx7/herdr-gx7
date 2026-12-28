@@ -6,7 +6,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { readUsage, usageMeters } from "./usage.js";
 import { Terminals, find, project, scriptButtons, setOf, terminalBar } from "./terminals.js";
-import { checking, spaces, agents, theme, run, window, keys, layout, openOverlay, nextCommand, shared, setShared, props } from "herdr";
+import { checking, spaces, agents, theme, run, window, keys, layout, openOverlay, nextCommand, shared, setShared, props, panes } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 
@@ -18,6 +18,10 @@ function waitingAgents() {
 
 // What a terminal keeps beside an open file.
 const TERMINAL_WIDTH = 460;
+
+// A space's branch. Herdr names the focused pane's, which a mod pane (a file
+// beside the session) hasn't: then it is the branch of a terminal there.
+const branchOf = (space) => space?.branch ?? panes().find((p) => p.branch && space?.tabs.some((tab) => tab.id === p.tab))?.branch ?? null;
 
 export default class GX7Status extends View {
   init(_props, cx) {
@@ -206,9 +210,9 @@ export default class GX7Status extends View {
         .child(h_flex().id("status-machine").min_w(0).gap(6).items_center().tooltip(space?.machine ?? "This computer")
           .child(svg(space?.machine ? I("server") : I("monitor")).size(12).flex_none().text_color(t.dim))
           .child(div().min_w(0).truncate().child(space?.machine ?? "This computer")))
-        .when(Boolean(space?.branch), (el) => el.child(h_flex().id("status-branch").min_w(0).gap(6).items_center().tooltip(space.branch)
+        .when(Boolean(branchOf(space)), (el) => el.child(h_flex().id("status-branch").min_w(0).gap(6).items_center().tooltip(branchOf(space))
           .child(svg(I("branch")).size(12).flex_none().text_color(t.dim))
-          .child(div().min_w(0).truncate().child(space.branch)))))
+          .child(div().min_w(0).truncate().child(branchOf(space))))))
       .when(!open || !find(root, "term-panel") || find(root, "term-panel").hidden, (el) => {
         const scripts = find(root, "term-panel") && scriptButtons(t, 2);
         return scripts ? el.child(div().flex_none().child(scripts)) : el;

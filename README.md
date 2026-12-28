@@ -15,6 +15,9 @@ Um layout para o [Herdr](https://herdr.dev) feito para quem trabalha com **vári
 - **Limites do Claude no rodapé**: 5 horas e 7 dias, em barrinhas.
 - **Bordas que mostram o estado**: a linha do cabeçalho respira enquanto o agente trabalha, e a borda fica vermelha quando ele espera você.
 - **Brilho do projeto** *(Darkblood)*: uma luz fraca na cor do projeto atrás dos painéis.
+- **Arquivo ao lado da sessão**: ⌘-clique em Files (ou o botão no topo do arquivo) abre o arquivo num painel com abas, que se atualiza quando o agente edita.
+- **PRs e CI**: o cartão do projeto mostra os PRs abertos e o estado dos checks do branch; clique abre no GitHub.
+- **Apelido, cor e ícone por projeto**: botão direito no projeto.
 - **Files** com os ícones do Material Icon Theme e busca, e **Changes** com os mesmos ícones.
 
 ## Instalar
@@ -47,6 +50,8 @@ O instalador guarda em `~/.config/herdr-app-backups` tudo o que substituir, e os
 Mods do Herdr são código com acesso ao seu computador. O GX7:
 
 - roda `git` (listas de arquivos, raiz do projeto), `sips` (reduz o logo do projeto) e `hc` (cria e encerra os terminais do painel);
+- roda `gh pr list` nos projetos abertos, a cada 90 segundos e só com a janela à vista (usa a rede e o seu login do `gh`; sem `gh`, nada aparece);
+- lê o arquivo que você abre ao lado de novo a cada 3 segundos;
 - lê o `package.json` do projeto, para os botões de comando;
 - lê o `~/.claude.json` a cada minuto, só pelos números dos limites de uso;
 - lê, em `~/.claude`, os registros das sessões abertas do Claude Code para saber a cor de cada uma, e digita `/color <cor>` uma vez em cada sessão nova.
