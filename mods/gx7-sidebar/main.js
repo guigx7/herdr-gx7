@@ -317,7 +317,36 @@ export default class GX7Sidebar extends View {
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => run("gx7-status.term-panel"))
           .child(svg(I("panel-bottom")).size(16)));
-      });
+      })
+      .when(Boolean(this.where()), (el) => el.child(this.title(t, left + 26 + (find(layout(), "term-panel") ? 26 : 0))));
+  }
+
+  // The project and session on screen, or null on the home and agents pages.
+  where() {
+    const space = spaces().find((s) => s.active);
+    const tab = space?.tabs.find((item) => item.active);
+    if (!tab || (stack() && stack().active !== "work")) return null;
+    const own = panes().filter((pane) => pane.tab === tab.id && pane.terminal);
+    const pane = own.find((p) => p.program?.agent) ?? own[0];
+    const project = (shared("gx7.projects") ?? []).find((p) => p.spaces.includes(space.id));
+    return { tab, project: project ?? { name: space.name, color: COLORS[0] }, name: sessionName(tab, pane, space),
+      color: shared("gx7.palette")?.[tab.id] ?? COLORS[0] };
+  }
+
+  // Above the session, in line with its pane: the repo, then the session's name.
+  title(t, used) {
+    const { tab, project, name, color } = this.where();
+    const panel = find(layout(), "panel");
+    const start = panel && !panel.hidden ? (panel.size?.px ?? 300) + 10 : 0;
+    return h_flex().flex_1().min_w(0).h_full().pl(Math.max(14, start - used)).pr(16).gap(9).items_center()
+      .child(this.mark(project.name, project.color, project.logo, 20, project.emoji ? { emoji: project.emoji } : null))
+      .child(div().flex_none().max_w(260).truncate().text_size(13).font_medium().text_color(t.foreground).child(project.name))
+      .child(svg(I("chevron-right")).size(12).flex_none().text_color(t.dim))
+      .child(div().size(7).flex_none().rounded_full().bg(color))
+      .child(div().id("gx7-title-session").min_w(0).truncate().text_size(13).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground))
+        .tooltip(`${name} (click to rename)`)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run("tab.rename", { id: tab.id })).child(name));
   }
 
   // One row of icons, or a column of them on the rail.
