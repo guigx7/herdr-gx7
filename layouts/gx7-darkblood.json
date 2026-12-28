@@ -1,0 +1,293 @@
+{
+  "id": "root",
+  "type": "row",
+  "children": [
+    {
+      "id": "work-column",
+      "type": "column",
+      "children": [
+        {
+          "id": "topbar",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "top"
+            }
+          },
+          "size": {
+            "px": 36
+          },
+          "window_drag": true
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "children": [
+            {
+              "id": "panel",
+              "type": "column",
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "files",
+                      "type": "block",
+                      "content": {
+                        "mod": "gx7-files"
+                      }
+                    },
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "gx7-changes"
+                      }
+                    }
+                  ],
+                  "active": "files",
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 0
+                }
+              ],
+              "size": {
+                "px": 300
+              },
+              "min": 220,
+              "max": 6000,
+              "background": "canvas",
+              "padding": 10
+            },
+            {
+              "id": "main-column",
+              "type": "column",
+              "children": [
+                {
+                  "id": "main-stack",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "work",
+                      "type": "block",
+                      "content": {
+                        "tab": "active",
+                        "pane": {
+                          "header": {
+                            "content": {
+                              "mod": "gx7-pane"
+                            },
+                            "reveal": "always",
+                            "height": 30,
+                            "position": "top"
+                          },
+                          "background": "background",
+                          "border": {
+                            "width": 1,
+                            "color": "border"
+                          },
+                          "focus": {
+                            "width": 1,
+                            "color": "solid"
+                          },
+                          "radius": 10,
+                          "gap": 8,
+                          "lone": true
+                        }
+                      },
+                      "padding": [
+                        10,
+                        0
+                      ]
+                    },
+                    {
+                      "id": "home",
+                      "type": "block",
+                      "content": {
+                        "mod": "gx7-home"
+                      },
+                      "background": {
+                        "image": "mods/gx7-home/halftone-dracula-3.png",
+                        "fit": "cover"
+                      },
+                      "radius": 10
+                    }
+                  ],
+                  "active": "work",
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 120
+                },
+                {
+                  "id": "term-panel",
+                  "type": "column",
+                  "children": [
+                    {
+                      "id": "term-bar",
+                      "type": "block",
+                      "content": {
+                        "mod": "gx7-status",
+                        "props": {
+                          "part": "terminals"
+                        }
+                      },
+                      "size": {
+                        "px": 34
+                      }
+                    },
+                    {
+                      "id": "term-body",
+                      "type": "row",
+                      "children": [],
+                      "divider": {
+                        "width": 1,
+                        "color": "border"
+                      }
+                    }
+                  ],
+                  "size": {
+                    "px": 260
+                  },
+                  "min": 110,
+                  "hidden": true,
+                  "background": "background",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "radius": 10,
+                  "focus": {
+                    "border": {
+                      "width": 1,
+                      "color": "solid"
+                    }
+                  }
+                }
+              ],
+              "size": {
+                "weight": 1
+              },
+              "min": 360,
+              "background": "canvas",
+              "padding": [
+                0,
+                10
+              ],
+              "divider": {
+                "width": 1,
+                "color": "#00000000"
+              }
+            }
+          ],
+          "gap": 0
+        },
+        {
+          "id": "status",
+          "type": "block",
+          "content": {
+            "mod": "gx7-status",
+            "props": {
+              "border": "session"
+            }
+          },
+          "size": {
+            "px": 26
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "type": "column",
+      "children": [
+        {
+          "id": "sidebar-head",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "head"
+            }
+          },
+          "size": {
+            "px": 46
+          },
+          "window_drag": true
+        },
+        {
+          "id": "sidebar-nav",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "nav"
+            }
+          },
+          "size": {
+            "px": 46
+          }
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "list"
+            }
+          },
+          "size": {
+            "weight": 1
+          },
+          "min": 120
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "foot"
+            }
+          },
+          "size": {
+            "px": 60
+          }
+        }
+      ],
+      "size": {
+        "px": 288
+      },
+      "min": 44,
+      "max": 460
+    }
+  ],
+  "title": "GX7 Darkblood",
+  "background": "#00000000",
+  "theme": "gx7-darkblood",
+  "colors": {
+    "background": "#0a080999",
+    "canvas": "#05040566",
+    "chrome": "#06040566"
+  },
+  "terminal_padding": [
+    16,
+    20
+  ],
+  "terminal_opacity": 0,
+  "divider": {
+    "width": 1,
+    "color": "#00000000"
+  },
+  "titlebar": "none",
+  "traffic_lights": [
+    16,
+    11
+  ],
+  "preview": "layouts/gx7-darkblood.svg",
+  "window_blur": true
+}

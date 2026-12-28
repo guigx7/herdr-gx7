@@ -1,0 +1,216 @@
+{
+  "title": "GX7",
+  "id": "root",
+  "type": "row",
+  "children": [
+    {
+      "id": "work-column",
+      "type": "column",
+      "children": [
+        {
+          "id": "topbar",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "top"
+            }
+          },
+          "size": {
+            "px": 36
+          },
+          "window_drag": true
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "children": [
+            {
+              "id": "panel",
+              "type": "column",
+              "children": [
+                {
+                  "id": "panel-body",
+                  "type": "stack",
+                  "children": [
+                    {
+                      "id": "files",
+                      "type": "block",
+                      "content": {
+                        "mod": "gx7-files"
+                      }
+                    },
+                    {
+                      "id": "changes",
+                      "type": "block",
+                      "content": {
+                        "mod": "gx7-changes"
+                      }
+                    }
+                  ],
+                  "active": "files",
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 0
+                }
+              ],
+              "size": {
+                "px": 300
+              },
+              "min": 220,
+              "max": 6000,
+              "background": "canvas",
+              "padding": 10
+            },
+            {
+              "id": "main-stack",
+              "type": "stack",
+              "children": [
+                {
+                  "id": "work",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "header": {
+                        "content": {
+                          "mod": "gx7-pane"
+                        },
+                        "reveal": "always",
+                        "height": 30,
+                        "position": "top"
+                      },
+                      "background": "background",
+                      "border": {
+                        "width": 1,
+                        "color": "border"
+                      },
+                      "focus": {
+                        "width": 1,
+                        "color": "solid"
+                      },
+                      "radius": 10,
+                      "gap": 8,
+                      "lone": true
+                    }
+                  },
+                  "padding": 10
+                },
+                {
+                  "id": "home",
+                  "type": "block",
+                  "content": {
+                    "mod": "gx7-home"
+                  },
+                  "background": {
+                    "image": "mods/gx7-home/halftone-darkblood.png",
+                    "fit": "cover"
+                  }
+                }
+              ],
+              "active": "work",
+              "size": {
+                "weight": 1
+              },
+              "min": 360
+            }
+          ],
+          "gap": 0
+        },
+        {
+          "id": "status",
+          "type": "block",
+          "content": {
+            "mod": "gx7-status"
+          },
+          "size": {
+            "px": 26
+          }
+        }
+      ]
+    },
+    {
+      "id": "sidebar",
+      "type": "column",
+      "children": [
+        {
+          "id": "sidebar-head",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "head"
+            }
+          },
+          "size": {
+            "px": 46
+          },
+          "window_drag": true
+        },
+        {
+          "id": "sidebar-nav",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "nav"
+            }
+          },
+          "size": {
+            "px": 46
+          }
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "list"
+            }
+          },
+          "size": {
+            "weight": 1
+          },
+          "min": 120
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "content": {
+            "mod": "gx7-sidebar",
+            "props": {
+              "part": "foot"
+            }
+          },
+          "size": {
+            "px": 60
+          }
+        }
+      ],
+      "size": {
+        "px": 288
+      },
+      "min": 44,
+      "max": 460,
+      "background": "chrome"
+    }
+  ],
+  "background": "canvas",
+  "theme": "gx7",
+  "terminal_padding": [
+    16,
+    20
+  ],
+  "divider": {
+    "width": 1,
+    "color": "canvas"
+  },
+  "titlebar": "none",
+  "traffic_lights": [
+    16,
+    11
+  ],
+  "preview": "layouts/gx7.svg"
+}

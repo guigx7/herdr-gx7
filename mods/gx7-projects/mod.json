@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Which project a session starts in",
+  "overlay": { "kind": "popup", "width": 280, "height": 320 }
+}

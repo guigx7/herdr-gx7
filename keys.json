@@ -1,0 +1,45 @@
+{
+  "layout:gx7": {
+    "cmd-shift-h": {
+      "command": "layout.select",
+      "args": {
+        "stack": "main-stack",
+        "child": "home"
+      }
+    },
+    "cmd-shift-j": {
+      "command": "layout.select",
+      "args": {
+        "stack": "main-stack",
+        "child": "work"
+      }
+    },
+    "cmd-b": "gx7-status.toggle-sidebar",
+    "cmd-shift-a": "gx7-status.next-attention",
+    "cmd-shift-f": "gx7-status.find-file"
+  },
+  "layout:gx7-darkblood": {
+    "cmd-shift-h": {
+      "command": "layout.select",
+      "args": {
+        "stack": "main-stack",
+        "child": "home"
+      }
+    },
+    "cmd-shift-j": {
+      "command": "layout.select",
+      "args": {
+        "stack": "main-stack",
+        "child": "work"
+      }
+    },
+    "cmd-b": "gx7-status.toggle-sidebar",
+    "cmd-shift-a": "gx7-status.next-attention",
+    "cmd-shift-f": "gx7-status.find-file",
+    "ctrl-`": "gx7-status.term-toggle",
+    "cmd-j": "gx7-status.term-panel",
+    "ctrl-shift-`": "gx7-status.term-new",
+    "cmd-w": "gx7-status.close-tab",
+    "cmd-d": "gx7-status.split-right"
+  }
+}
