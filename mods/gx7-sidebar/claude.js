@@ -81,6 +81,9 @@ export class ClaudeSync {
       for (const s of fresh) this.barred.add(`${s.pid} ${s.sid}`);
       await exec("sh", ["-c", CURSOR, "gx7-cursor", ...fresh.map((s) => s.pid)], { timeout: 5000 }).catch(() => null);
     }
+    // Where each session's transcript is, for the overview's subagents.
+    const files = Object.fromEntries(list.map((agent) => [agent.address, found.get(this.seen.get(agent.address)?.pid)?.file]).filter(([, file]) => file));
+    if (JSON.stringify(shared("gx7.transcripts") ?? {}) !== JSON.stringify(files)) setShared("gx7.transcripts", files);
     const changed = {};
     const tabs = new Set();
     const waiting = [];
