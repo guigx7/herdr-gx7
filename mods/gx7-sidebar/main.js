@@ -785,6 +785,11 @@ export default class GX7Sidebar extends View {
     for (const group of all) this.findLogo(group.git, this.cx);
     const colors = this.colors([...all.map((group) => group.id), ...list.flatMap((space) => space.tabs.map((tab) => tab.id))],
       new Set(agents().filter(isClaude).map((agent) => agent.tab)));
+    // What the other GX7 mods need to know about each project.
+    const known = all.map((group) => ({ id: group.id, name: group.name, color: colors[group.id] ?? COLORS[0],
+      logo: this.logos.get(group.git?.repo) ?? null, top: group.git?.top ?? null, machine: (group.main ?? group.trees[0]).machine,
+      spaces: [...(group.main ? [group.main] : []), ...group.trees].map((space) => space.id) }));
+    if (!checking() && JSON.stringify(shared("gx7.projects")) !== JSON.stringify(known)) setShared("gx7.projects", known);
     const members = (group) => [...(group.main ? [group.main] : []), ...group.trees];
     const current = all.find((group) => members(group).some((space) => space.active));
     const shown = this.mine && current ? [current] : all;

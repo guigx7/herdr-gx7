@@ -191,7 +191,8 @@
           "content": {
             "mod": "gx7-status",
             "props": {
-              "border": "session"
+              "border": "session",
+              "glow": true
             }
           },
           "size": {

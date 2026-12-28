@@ -4,7 +4,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { Terminals, find, project, setOf, terminalBar } from "./terminals.js";
+import { readUsage, usageMeters } from "./usage.js";
+import { Terminals, find, project, scriptButtons, setOf, terminalBar } from "./terminals.js";
 import { checking, spaces, agents, theme, run, window, keys, layout, openOverlay, nextCommand, shared, setShared, props } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -22,6 +23,12 @@ export default class GX7Status extends View {
   init(_props, cx) {
     this.terminals = new Terminals();
     if (checking() || props()?.part === "terminals") return;
+    const look = (cx) => cx.spawn(async (cx) => {
+      this.usage = await readUsage().catch(() => null);
+      cx.notify();
+    });
+    look(cx);
+    cx.timer.every(60000, look);
     // Herdr delivers commands only to visible mods, so listen outside the sidebar.
     cx.spawn(async (cx) => {
       for (;;) {
@@ -74,12 +81,24 @@ export default class GX7Status extends View {
   // for layouts that ask: `"props": { "border": "session" }` on this bar.
   tintBorder(root, draft, tab) {
     if (props()?.border !== "session" || !tab) return;
-    const color = shared("gx7.palette")?.[tab];
+    // An agent waiting for an answer turns the whole edge to the alert colour.
+    const status = spaces().find((s) => s.active)?.tabs.find((item) => item.id === tab)?.status;
+    const color = status === "blocked" ? theme().blocked.slice(0, 7) : shared("gx7.palette")?.[tab];
     const line = find(root, "work")?.content?.pane?.focus;
     if (!color || !line || line.color === color) return;
     find(draft(), "work").content.pane.focus.color = color;
     const card = find(draft(), "term-panel");
     if (card?.focus?.border) card.focus.border.color = color;
+  }
+
+  // A faint light in the project's colour behind the translucent panels, for
+  // layouts that ask: `"props": { "glow": true }`.
+  glow(root, draft) {
+    if (!props()?.glow) return;
+    const space = spaces().find((s) => s.active)?.id;
+    const color = (shared("gx7.projects") ?? []).find((p) => p.spaces.includes(space))?.color;
+    const wanted = color ? { gradient: [`${color}3d`, `${color}00`], angle: 200 } : null;
+    if (wanted && JSON.stringify(root.background) !== JSON.stringify(wanted)) draft().background = wanted;
   }
 
   // One layout write for everything that differs, and never the same twice.
@@ -89,6 +108,7 @@ export default class GX7Status extends View {
     const draft = () => next ??= JSON.parse(JSON.stringify(root));
     this.terminals.prune();
     this.tintBorder(root, draft, tab);
+    this.glow(root, draft);
     this.terminals.place(root, draft, atHome, cx);
     const wanted = next && JSON.stringify(next);
     if (wanted && wanted !== this.wanted) run("layout.set", { layout: next });
@@ -189,6 +209,11 @@ export default class GX7Status extends View {
         .when(Boolean(space?.branch), (el) => el.child(h_flex().id("status-branch").min_w(0).gap(6).items_center().tooltip(space.branch)
           .child(svg(I("branch")).size(12).flex_none().text_color(t.dim))
           .child(div().min_w(0).truncate().child(space.branch)))))
+      .when(!open || !find(root, "term-panel") || find(root, "term-panel").hidden, (el) => {
+        const scripts = find(root, "term-panel") && scriptButtons(t, 2);
+        return scripts ? el.child(div().flex_none().child(scripts)) : el;
+      })
+      .when(Boolean(this.usage), (el) => el.child(usageMeters(t, this.usage)))
       .child(h_flex().id("status-agents").flex_none().gap(6).items_center().cursor_pointer()
         .hover((s) => s.text_color(t.muted))
         .tooltip("Agents, with their state and pins")
