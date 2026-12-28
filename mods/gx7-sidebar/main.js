@@ -548,7 +548,7 @@ export default class GX7Sidebar extends View {
       return { space, key: cwd ? JSON.stringify([space.machine, cwd]) : null };
     });
     this.lookUp([...new Set(places.map((p) => p.key))], cx);
-    this.known = places.every(({ key }) => !key || this.git.has(key)); // every folder asked about its repo
+    this.known = places.every(({ key }) => !key || (this.asked.has(key) && !this.asking.has(key)) || this.git.has(key)); // git has answered for every folder
     const rows = places.map(({ space, key }) => ({ space, git: this.git.get(key) ?? null }));
     const mains = new Map();
     const groups = [];
