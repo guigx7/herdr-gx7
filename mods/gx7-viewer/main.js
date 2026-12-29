@@ -1,22 +1,41 @@
 // Files opened beside a session: a mod pane in the session's own tab, with a
 // tab per file. Files (gx7-files) puts them in shared "gx7.viewer", by session
-// tab: { root, on, list: [path], at }.
+// tab: { root, on, list: [path], at }. Markdown shows formatted, with a button
+// for its source. `props.file` (absolute) opens a file straight from
+// `herdr-app do pane.split`, next to the ones already there.
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, TextView } from "gpui-base";
 import { checking, panes, props, readTextFile, run, settings, setShared, shared, theme } from "herdr";
 import { fileIcon } from "./icons.js";
 
 const KEY = "gx7.viewer";
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
-const under = (root, path) => `${root.endsWith("/") ? root : `${root}/`}${path}`;
+const under = (root, path) => path.startsWith("/") ? path : `${root.endsWith("/") ? root : `${root}/`}${path}`;
+
+const isMarkdown = (path) => /\.(md|mdx|markdown)$/i.test(path ?? "");
 
 export default class GX7Viewer extends View {
   init(_props, cx) {
     this.shown = null;
+    this.source = false;
     if (checking()) return;
+    this.openFromProps();
     // The agent beside it edits these files: look again every few seconds.
     cx.timer.every(3000, (cx) => { if (this.shown) this.load(this.shown, cx); });
+  }
+
+  // Once per file: a reload must not bring back a file that was closed.
+  openFromProps() {
+    const { tab, file } = props() ?? {};
+    if (!tab || !file || this.set().from === file) return;
+    this.change((s) => {
+      s.root ??= file.slice(0, file.lastIndexOf("/")) || "/";
+      s.on ??= null;
+      if (!s.list.includes(file)) s.list.push(file);
+      s.at = s.list.indexOf(file);
+      s.from = file;
+    });
   }
 
   set() {
@@ -78,6 +97,8 @@ export default class GX7Viewer extends View {
       if (this.shown && !checking()) this.load(this.shown, cx);
     }
     const font = settings();
+    const markdown = isMarkdown(path);
+    const formatted = markdown && !this.source && typeof this.text === "string";
     return v_flex().size_full().min_h(0).bg(t.background).text_color(t.foreground)
       .child(h_flex().id("viewer-tabs").h(32).flex_none().px(8).gap(4).items_center().overflow_x_scrollbar().border_b(1).border_color(t.border)
         .children(set.list.map((file, i) => h_flex().id(`vt-${file}`).h(24).flex_none().pl(8).pr(4).gap(6).items_center().rounded(6).text_size(12)
@@ -89,8 +110,15 @@ export default class GX7Viewer extends View {
           .child(div().id(`vx-${file}`).size(16).flex_none().flex().items_center().justify_center().rounded(4).text_color(t.dim)
             .hover((s) => s.bg(t.raised).text_color(t.foreground)).tooltip("Close")
             .on_click((_e, cx) => { cx.stop_propagation(); this.change((s) => { s.list.splice(i, 1); if (i < s.at) s.at -= 1; }); })
-            .child(svg("mods/workspace-chrome/x.svg").size(10))))))
-      .child(this.code
+            .child(svg("mods/workspace-chrome/x.svg").size(10)))))
+        .when(markdown, (el) => el.child(div().flex_1()).child(div().id("viewer-source").h(22).flex_none().px(8).flex().items_center().rounded(6)
+          .text_size(11.5).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => { this.source = !this.source; cx.notify(); })
+          .child(this.source ? "Ver formatado" : "Ver texto"))))
+      .child(formatted
+        ? div().id(`md-${id}`).flex_1().min_h(0).overflow_y_scroll().px(22).py(16).text_size(13.5)
+          .child(TextView.markdown(`md-text-${id}`, this.text).raw_html(false).selectable(true))
+        : this.code
         ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
         : div().p(14).text_size(12.5).text_color(t.dim).child(this.error || (path ? "Loading file…" : "No file open")));
   }
