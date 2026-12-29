@@ -74,12 +74,18 @@ export default class GX7Overview extends View {
     if (this.awake || checking()) return;
     this.awake = true;
     cx.spawn(async (cx) => {
-      while (this.mode === "graph" && showing() && window()?.visible !== false && this.graph.tick()) {
-        this.frame = true;
-        cx.notify();
-        await cx.sleep(this.graph.moving ? 24 : 50);
+      try {
+        // This is called while drawing, where asking for another frame throws:
+        // the first step waits until that is over.
+        await cx.sleep(1);
+        while (this.mode === "graph" && showing() && window()?.visible !== false && this.graph.tick()) {
+          this.frame = true;
+          cx.notify();
+          await cx.sleep(this.graph.moving ? 24 : 50);
+        }
+      } finally {
+        this.awake = false;
       }
-      this.awake = false;
     });
   }
 
