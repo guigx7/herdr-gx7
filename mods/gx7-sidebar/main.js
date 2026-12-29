@@ -7,10 +7,11 @@
 // the work area. The flower goes back to the home screen.
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, agents, panes, machines, run, openOverlay, theme, layout, window, home, props, shared, setShared, nextCommand, updates, settings, exec, checking, setAgentOrder, appHome, terminals } from "herdr";
 import { Pulls } from "./pulls.js";
-import { SessionPrs } from "./session-prs.js";
+import { SessionPrs, ORDER } from "./session-prs.js";
+import { GAP, SLOT, tops, slotAt, moves } from "./drag.js";
 import { ClaudeSync, CLAUDE_COLORS, claudeColor, isClaude } from "./claude.js";
 
 // Where a session's pull request stands: its words and colour.
@@ -182,8 +183,10 @@ export default class GX7Sidebar extends View {
       try { folded = JSON.parse(localStorage.getItem("gx7.folded")); } catch {}
       this.folded = new Set(Array.isArray(folded) ? folded : ["settled"]);
       this.mine = localStorage.getItem("gx7.mine") === "1";
-      this.pressed = null;
-      this.over = null;
+      this.drag = null; // the project being pressed or dragged
+      this.landed = null; // the order just dropped, until Herdr has it too
+      this.heights = {}; // project -> its card's height
+      this.scroll = ScrollHandle.new();
       this.hovered = null;
       this.git = new Map(); // place -> { repo, name, linked }
       this.asked = new Map();
@@ -469,7 +472,7 @@ export default class GX7Sidebar extends View {
           const changed = await sync.look(shared("gx7.palette") ?? {});
           if (Object.keys(changed).length) setShared("gx7.palette", { ...(shared("gx7.palette") ?? {}), ...changed });
         } catch {}
-        this.sessionPrs.look(agents().map((agent) => sync.prs(agent.address).at(-1)).filter(Boolean), cx);
+        this.sessionPrs.look(agents().flatMap((agent) => this.prUrls(agent.address)), cx);
         busy = false;
       });
     });
@@ -739,23 +742,34 @@ export default class GX7Sidebar extends View {
         .child(time)));
   }
 
-  // The pull request a session is about, coloured by its review. Click opens it.
+  // A session's pull requests, the latest first. A long session has many.
+  prUrls(address) {
+    return (this.claude?.prs(address) ?? []).slice(-12).reverse();
+  }
+
+  // The pull request that matters most in a session, coloured by its review,
+  // and how many others it has in each state. A merged one greys out once the
+  // person writes again: what comes now is new work. Click opens it.
   review(t, tab, pane) {
-    const urls = this.claude?.prs(pane.terminal) ?? [];
-    const pr = this.sessionPrs?.of(urls.at(-1));
+    const [pr, ...others] = this.sessionPrs?.of(this.prUrls(pane.terminal)) ?? [];
     if (!pr) return null;
-    const [words, tone] = REVIEW[pr.state];
-    const partly = pr.state === "waiting" && pr.approvals > 0 ? ` · ${pr.approvals} approved` : "";
-    const others = urls.slice(0, -1).reverse().map((url) => `#${url.split("/").pop()}`);
-    return h_flex().id(`review-${tab.id}`).max_w_full().min_w(0).h(16).gap(4).items_center().text_size(11).text_color(tone(t))
+    const words = (one) => `${REVIEW[one.state][0]}${one.state === "waiting" && one.approvals > 0 ? ` · ${one.approvals} approved` : ""}`;
+    const past = pr.state === "merged" && this.claude.wrote(pane.terminal) > pr.merged;
+    const color = past ? t.dim : REVIEW[pr.state][1](t);
+    const rest = ORDER.map((state) => [state, others.filter((one) => one.state === state).length]).filter(([, count]) => count);
+    const list = others.slice(0, 6).map((one) => `#${one.number} ${words(one)}`).join(", ");
+    return h_flex().id(`review-${tab.id}`).max_w_full().min_w(0).h(16).gap(4).items_center().text_size(11).text_color(color)
       .cursor_pointer().hover((s) => s.opacity(0.75))
-      .tooltip([`#${pr.number} ${pr.title}`, `${words}${partly}`, others.length && `also in this session: ${others.slice(0, 6).join(", ")}${others.length > 6 ? "…" : ""}`].filter(Boolean).join(" · "))
+      .tooltip([`#${pr.number} ${pr.title}`, `${words(pr)}${past ? " before your last message" : ""}`,
+        list && `also ${list}${others.length > 6 ? "…" : ""}`].filter(Boolean).join(" · "))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [pr.url]).catch(() => {}); })
       .child(svg(this.m("pull")).size(11).flex_none())
       .child(div().flex_none().font_family("Geist Mono").text_size(10).child(`#${pr.number}`))
-      .child(div().min_w(0).truncate().child(`${words}${partly}`))
-      .when(others.length > 0, (el) => el.child(div().flex_none().font_family("Geist Mono").text_size(10).text_color(t.dim).child(`+${others.length}`)));
+      .child(div().min_w(0).truncate().child(words(pr)))
+      .children(rest.map(([state, count]) => h_flex().flex_none().gap(3).ml(3).items_center()
+        .child(div().size(5).rounded_full().bg(REVIEW[state][1](t)))
+        .child(div().font_family("Geist Mono").text_size(10).text_color(t.dim).child(String(count)))));
   }
 
   // A branch's pull request with its checks; or, for a project whose branch has
@@ -814,17 +828,14 @@ export default class GX7Sidebar extends View {
   }
 
   // A project's own row. Drag it to reorder; the chevron folds it.
-  project(t, group, list, tabs, colors, unavailable) {
+  project(t, group, tabs, colors, unavailable, held) {
     const { main, id } = group;
-    const folded = this.folded.has(id);
-    const hovered = this.hovered === id;
+    const folded = held || this.folded.has(id);
+    const hovered = !this.drag?.on && this.hovered === id;
     const active = main?.active || (folded && group.trees.some((space) => space.active));
     const machine = (main ?? group.trees[0]).machine;
     const on = main ? branchOf(main) : null;
     const branch = !folded && on !== "main" && on !== "master" ? on : null;
-    const from = list.findIndex((space) => space.id === this.pressed);
-    const at = main ? list.indexOf(main) : -1;
-    const target = this.pressed !== null && main && this.over === main.id && this.pressed !== main.id;
     const fold = (cx) => this.fold(id, cx);
     return h_flex()
       .id(id)
@@ -842,34 +853,12 @@ export default class GX7Sidebar extends View {
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_hover(this.hover(id))
-      .when(main !== null && this.pressed === main?.id && this.over !== main?.id, (el) => el.opacity(0.5))
-      .when(Boolean(target), (el) => el.child(div().absolute().left(0).right(0).h(2).bg(t.accent)
-        .when(from < at, (line) => line.bottom(0))
-        .when(from > at, (line) => line.top(0))))
-      .when(!main, (el) => el.on_click((_e, cx) => fold(cx)))
-      .when(Boolean(main), (el) => el
-        .on_mouse_down("left", () => { this.pressed = main.id; this.over = main.id; })
-        .on_mouse_move((_e, cx) => {
-          if (this.pressed === null) return;
-          const over = list[from]?.machine === main.machine ? main.id : null;
-          if (this.over === over) return;
-          this.over = over;
-          cx.notify();
-        })
-        .on_mouse_up("left", (_e, cx) => {
-          const pressed = this.pressed;
-          const over = this.over;
-          this.pressed = null;
-          this.over = null;
-          if (pressed && over === main.id && pressed !== main.id) {
-            run("space.move", { id: pressed, index: at + 1 });
-          } else if (pressed === main.id) {
-            run("space.select", { id: main.id });
-            showWork();
-          }
-          cx.notify();
-        })
-      )
+      .when(Boolean(held), (el) => el.cursor_grabbing())
+      .on_mouse_down("left", (e) => {
+        const zoom = settings().zoom ?? 1;
+        this.drag = { id, at: e.position, grab: (e.local_position?.y ?? 20) / zoom, on: false, top: 0, out: false,
+          click: () => { if (main) { run("space.select", { id: main.id }); showWork(); } else this.fold(id, this.cx); } };
+      })
       .on_mouse_down("right", () => openOverlay({ mod: "gx7-project", kind: "popup", width: 268, height: 500,
         props: { key: group.key, name: group.plain, top: group.git?.top ?? null, machine: machine ?? null, space: main?.id ?? null } }))
       .child(this.small(t, `fold-${id}`, I(folded ? "chevron-right" : "chevron-down"), folded ? "Show sessions" : "Hide sessions", fold).ml(-2).mr(-4))
@@ -897,7 +886,7 @@ export default class GX7Sidebar extends View {
     // The agent in a split names the session, wherever its pane is.
     for (const pane of panes()) if (pane.program?.agent && !lead.get(pane.tab)?.program?.agent) lead.set(pane.tab, pane);
     this.reports = new Map(terminals().map((terminal) => [terminal.address, terminal.report]));
-    const all = this.groups(list, lead, this.cx);
+    const all = this.inLandedOrder(this.groups(list, lead, this.cx));
     const custom = shared("gx7.custom") ?? {};
     for (const group of all) {
       this.findLogo(group.git, this.cx);
@@ -931,6 +920,9 @@ export default class GX7Sidebar extends View {
         .child(this.small(t, "projects-new", I("plus"), "Open a project", () => openOverlay({ mod: "gx7-open", kind: "popup", width: 320, height: 460 }))))];
     const settled = [];
     const order = [];
+    const cards = [];
+    const dragged = this.drag?.on ? shown.find((group) => group.id === this.drag.id) : null;
+    if (this.drag?.on && !dragged) this.drag = null; // it closed meanwhile
     for (const group of shown) {
       const color = colors[group.id] ?? COLORS[0];
       const open = (space) => space.tabs.filter((tab) => !away(space, tab));
@@ -938,10 +930,11 @@ export default class GX7Sidebar extends View {
       for (const space of members(group)) for (const tab of space.tabs) if (away(space, tab)) settled.push([space, tab]);
       order.push(...tabs.map((tab) => tab.id));
       // A card in the project's colour, with a line joining its sessions.
-      const card = v_flex().mb(6).rounded(10).bg(blend(color, 0.07)).border_1().border_color(blend(color, 0.2)).overflow_hidden()
-        .child(this.project(t, group, list, tabs, colors, unavailable));
-      rows.push(card);
-      if (this.folded.has(group.id)) continue;
+      const held = group === dragged;
+      const card = v_flex().rounded(10).bg(blend(color, held ? 0.2 : 0.07)).border_1().border_color(blend(color, held ? 0.75 : 0.2)).overflow_hidden()
+        .child(this.project(t, group, tabs, colors, unavailable, held));
+      cards.push({ group, card, color });
+      if (held || this.folded.has(group.id)) continue;
       const inside = [];
       if (group.main) for (const tab of open(group.main)) inside.push(this.session(t, group.main, tab, lead, 21, false, colors));
       for (const space of group.trees) {
@@ -952,6 +945,7 @@ export default class GX7Sidebar extends View {
         .children(inside)
         .child(div().absolute().left(15).top(0).bottom(10).w(2).rounded_full().bg(blend(color, 0.45))));
     }
+    rows.push(this.cards(t, cards, members));
     if (settled.length) {
       rows.push(this.section(t, `Settled · ${settled.length}`, "settled", (cx) => this.fold("settled", cx), null));
       if (!this.folded.has("settled")) for (const [space, tab] of settled) rows.push(this.session(t, space, tab, lead, 8, true, colors));
@@ -960,6 +954,122 @@ export default class GX7Sidebar extends View {
     const place = new Map(order.map((id, i) => [id, i]));
     setAgentOrder(agents().filter((a) => place.has(a.tab)).sort((a, b) => place.get(a.tab) - place.get(b.tab)).map((a) => a.address));
     return v_flex().children(rows);
+  }
+
+  // The projects' cards. While one is dragged they are placed by hand: it
+  // follows the pointer and the others slide to open its place.
+  cards(t, cards, members) {
+    const machine = ({ group }) => members(group)[0].machine ?? null;
+    const drag = this.drag?.on ? this.drag : null;
+    const height = ({ group }) => this.heights[group.id] ?? SLOT;
+    const slot = ({ group, card }) => div().id(`card-${group.id}`).w_full().child(card)
+      .on_size_change((size) => { if (this.drag?.id !== group.id || !this.drag.on) this.heights[group.id] = size.height / (settings().zoom ?? 1); });
+    const area = v_flex().id("gx7-projects").relative().w_full().flex_none().mb(GAP)
+      .on_window_mouse_move((e, cx) => this.dragMove(e, cards.length, cx))
+      .on_window_mouse_up("left", (_e, cx) => this.dragEnd(cards, members, cx));
+    if (!drag) return area.gap(GAP).children(cards.map(slot));
+
+    const from = cards.findIndex(({ group }) => group.id === drag.id);
+    const mine = cards[from];
+    const others = cards.filter((one) => one !== mine);
+    // Only among the projects of its own machine.
+    const same = others.map((one, i) => (machine(one) === machine(mine) ? i : -1)).filter((i) => i !== -1);
+    const heights = others.map(height);
+    drag.to = drag.out || !same.length ? from : slotAt(drag.top, heights, same[0], same.at(-1) + 1);
+    drag.from = from;
+    // The first frame is the list as it was, so the cards have where to slide from.
+    const room = drag.drawn ? SLOT : height(mine);
+    const place = drag.drawn ? drag.to : from;
+    drag.drawn = true;
+    const free = tops(heights);
+    const end = free.at(-1);
+    const move = { duration: 160, easing: "ease-out" };
+    return area.h(end + room)
+      .child(div().id("gx7-slot").absolute().left(0).right(0).top(free[place]).h(SLOT).rounded(10)
+        .border_1().border_dashed().border_color(blend(mine.color, 0.6)).bg(blend(mine.color, 0.12)).transition("top", move))
+      .children(others.map((one, i) => slot(one).absolute().left(0).right(0)
+        .top(free[i] + (i >= place ? room + GAP : 0)).transition("top", move)))
+      .child(div().id("gx7-held").absolute().left(0).right(0).top(Math.max(-8, Math.min(end + 8, drag.top))).rounded(10).shadow_lg()
+        .opacity(drag.out ? 0.5 : 1).cursor_grabbing().child(mine.card));
+  }
+
+  dragMove(e, count, cx) {
+    const drag = this.drag;
+    if (!drag) return;
+    // Released outside the window: nothing said so until now.
+    if (e.pressed_button !== "left") { this.drag = null; cx.notify(); return; }
+    if (count < 2) return;
+    if (!drag.on) {
+      if (Math.hypot(e.position.x - drag.at.x, e.position.y - drag.at.y) < 5) return;
+      drag.on = true;
+      this.autoScroll(cx);
+    }
+    drag.top = e.local_position.y / (settings().zoom ?? 1) - drag.grab;
+    drag.scrolled = this.scroll.offset().y;
+    // Far to the side is a change of mind: let go there and nothing moves.
+    drag.out = e.local_position.x < -90 || e.local_position.x > e.bounds.width + 90;
+    cx.notify();
+  }
+
+  // Near the top or bottom of the list, keeps it scrolling; and whoever scrolls
+  // it, the held card stays under the pointer.
+  autoScroll(cx) {
+    const drag = this.drag;
+    cx.spawn(async (cx) => {
+      while (this.drag === drag) {
+        await cx.sleep(30);
+        if (this.drag !== drag) return;
+        const at = this.scroll.offset().y;
+        const view = this.scroll.viewport_size().height;
+        const moved = at - (drag.scrolled ?? at);
+        drag.scrolled = at;
+        drag.top += moved;
+        const y = drag.view;
+        const step = drag.out || y === undefined ? 0 : y < 44 ? -Math.ceil((44 - Math.max(y, 0)) / 4) : y > view - 44 ? Math.ceil((44 - Math.max(view - y, 0)) / 4) : 0;
+        const edge = step < 0 ? at + step : at + view + step;
+        if (step && edge >= 0 && edge <= this.scroll.content_size().height) {
+          this.reveal = edge;
+          this.scroll.scroll_to_item(1);
+          cx.notify();
+        } else if (moved) cx.notify();
+      }
+    });
+  }
+
+  dragEnd(cards, members, cx) {
+    const drag = this.drag;
+    if (!drag) return;
+    this.drag = null;
+    this.reveal = 0;
+    cx.notify();
+    if (!drag.on) { drag.click(); return; }
+    if (drag.out || drag.to === undefined || drag.to === drag.from) return;
+    const from = cards.findIndex(({ group }) => group.id === drag.id);
+    if (from === -1) return;
+    const [mine] = cards.splice(from, 1);
+    cards.splice(drag.to, 0, mine);
+    const ids = members(mine.group).map((space) => space.id);
+    const machine = members(mine.group)[0].machine ?? null;
+    const next = cards[drag.to + 1]?.group;
+    const before = next && (members(next)[0].machine ?? null) === machine ? members(next)[0].id : null;
+    const last = spaces().filter((space) => (space.machine ?? null) === machine).at(-1).id;
+    for (const move of moves(spaces().map((space) => space.id), ids, before, last)) run("space.move", move);
+    const landed = this.landed = { ids: cards.map(({ group }) => group.id), until: Date.now() + 1500 };
+    cx.spawn(async (cx) => {
+      await cx.sleep(1600);
+      if (this.landed === landed) { this.landed = null; cx.notify(); }
+    });
+  }
+
+  // A drop shows at once; Herdr's own order takes over when it arrives.
+  inLandedOrder(groups) {
+    const ids = this.landed?.ids;
+    if (!ids) return groups;
+    if (Date.now() > this.landed.until || groups.length !== ids.length || groups.every((group, i) => group.id === ids[i])) {
+      this.landed = null;
+      return groups;
+    }
+    return groups.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
   }
 
   foot(t, compact) {
@@ -1025,15 +1135,12 @@ export default class GX7Sidebar extends View {
         .id("gx7-sidebar-scroll")
         .flex_1()
         .min_h(0)
-        .on_mouse_up("left", (_e, cx) => {
-          if (this.pressed === null) return;
-          this.pressed = null;
-          this.over = null;
-          cx.notify();
-        })
+        .relative()
+        .on_window_mouse_move((e) => { if (this.drag) this.drag.view = e.local_position.y / (settings().zoom ?? 1); })
         .overflow_y_scrollbar()
-        .children([
-          this.workstreams(t, compact),
-        ]));
+        .track_scroll(this.scroll)
+        .child(this.workstreams(t, compact))
+        // What autoScroll brings into view: a point past the edge.
+        .child(div().absolute().left(0).top(this.reveal ?? 0).size(1)));
   }
 }
