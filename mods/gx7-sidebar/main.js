@@ -12,6 +12,8 @@ import { spaces, agents, panes, machines, run, openOverlay, theme, layout, windo
 import { Pulls } from "./pulls.js";
 import { SessionPrs, ORDER } from "./session-prs.js";
 import { GAP, SLOT, tops, slotAt, moves } from "./drag.js";
+import { crab } from "./crab.js";
+import { Doing, scene } from "./doing.js";
 import { ClaudeSync, CLAUDE_COLORS, claudeColor, isClaude } from "./claude.js";
 
 // Where a session's pull request stands: its words and colour.
@@ -460,6 +462,21 @@ export default class GX7Sidebar extends View {
   followClaude(cx) {
     const sync = this.claude = new ClaudeSync();
     this.sessionPrs = new SessionPrs();
+    // The figure follows the tools closely: a light look, only at those working.
+    const doing = this.doing = new Doing();
+    let looking = false;
+    cx.timer.every(1500, (cx) => {
+      if (looking || rail() || window()?.visible === false) return;
+      looking = true;
+      cx.spawn(async (cx) => {
+        try {
+          const files = shared("gx7.transcripts") ?? {};
+          if (await doing.look(Object.fromEntries(agents().filter((agent) => agent.status === "working" && files[agent.address]).map((agent) => [agent.address, files[agent.address]])))) cx.notify();
+        } catch {} finally {
+          looking = false;
+        }
+      });
+    });
     let busy = false;
     let skipped = 0;
     cx.timer.every(4000, (cx) => {
@@ -518,11 +535,12 @@ export default class GX7Sidebar extends View {
 
   // A session's mark: what runs in it, on the session's own colour, with its
   // status on the corner.
-  badgeOf(t, program, color, status, size = 26) {
+  // Claude's figure acts out what the session is doing, given its `act`.
+  badgeOf(t, program, color, status, size = 26, act = null) {
     // Claude's glyph is wide and short: it takes nearly the whole tile.
     const glyph = Math.round(size * (program?.key === "claude" ? 0.76 : 0.62));
     return div().relative().size(size + 2).flex_none().flex().items_center().justify_center()
-      .child(div().size(size).flex().items_center().justify_center().rounded(size > 28 ? 9 : 7)
+      .child(act ? crab(act, size, color, blend(color, 0.45)) : div().size(size).flex().items_center().justify_center().rounded(size > 28 ? 9 : 7)
         .bg(color).child(glyphOn(program, color, glyph)))
       .when(Boolean(status) && status !== "idle", (el) => el.child(div().absolute().right(-2).bottom(-2).size(11).rounded_full()
         .bg(t.chrome).flex().items_center().justify_center()
@@ -685,7 +703,7 @@ export default class GX7Sidebar extends View {
           .hover((s) => s.bg(t.hover))
           .tooltip(`${agent.space_name}: ${agent.status === "blocked" ? "waiting for your answer" : "finished"}`)
           .on_click(() => { run("agent.focus", { terminal: agent.address }); showWork(); })
-          .child(this.badgeOf(t, agent.program, colors[agent.tab] ?? COLORS[0], agent.status))
+          .child(this.badgeOf(t, agent.program, colors[agent.tab] ?? COLORS[0], agent.status, ...(isClaude(agent) ? [32, scene(agent.status)] : [])))
           .child(div().flex_1().min_w(0).truncate().child(name))
           .child(div().flex_none().max_w(96).truncate().text_size(11).text_color(t.muted).child(agent.space_name))
           .child(div().flex_none().font_family("Geist Mono").text_size(10.5).text_color(t.dim).child(ago(agent.since)));
@@ -705,6 +723,7 @@ export default class GX7Sidebar extends View {
     const doing = pane?.program?.agent && !settled ? activity(pane, this.reports.get(pane.terminal), name) : null;
     const tone = { working: t.working, blocked: t.blocked, done: t.done }[pane?.status] ?? t.dim;
     const review = doing ? this.review(t, tab, pane) : null;
+    const act = doing && pane.program.key === "claude" ? scene(tab.status || pane.status, tab.changed_at, Date.now(), this.doing?.of(pane.terminal)) : null;
     return h_flex()
       .id(id)
       .h(review ? 68 : doing ? 50 : 36)
@@ -724,7 +743,7 @@ export default class GX7Sidebar extends View {
       .on_click(() => { run("space.select", { id: space.id }); run("tab.select", { id: tab.id }); showWork(); })
       .on_mouse_down("left", (e) => { if (e.click_count === 2) run("tab.rename", { id: tab.id }); })
       .on_mouse_down("right", () => openOverlay({ mod: "menu", kind: "popup", width: 220, height: 320, props: { tab: "tab", target: { id: tab.id, space: space.id } } }))
-      .child(this.badgeOf(t, pane?.program, color, tab.status, doing ? 34 : 26))
+      .child(this.badgeOf(t, pane?.program, color, tab.status, act ? 40 : doing ? 34 : 26, act))
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(div().w_full().truncate().child(name))
         .when(Boolean(doing), (el) => el.child(div().w_full().truncate().text_size(11).text_color(tone).child(doing)))
