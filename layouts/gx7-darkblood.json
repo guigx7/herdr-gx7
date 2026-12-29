@@ -288,5 +288,8 @@
     16
   ],
   "preview": "layouts/gx7-darkblood.svg",
+  "link_handlers": [
+    "gx7-viewer"
+  ],
   "window_blur": true
 }
