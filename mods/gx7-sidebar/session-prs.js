@@ -19,9 +19,11 @@ export function verdict(pr) {
   const against = by("CHANGES_REQUESTED");
   const decision = pr.reviewDecision || (against.length ? "CHANGES_REQUESTED" : by("APPROVED").length ? "APPROVED" : "");
   if (decision === "CHANGES_REQUESTED") {
-    // Asked to look again: it is the reviewer's turn.
+    // Asked to look again: it is the reviewer's turn. GitHub keeps the old
+    // decision until then, but drops that person from latestReviews: whoever is
+    // still there against it hasn't been asked again.
     const asked = new Set((pr.reviewRequests ?? []).map((one) => one.login));
-    return against.length && against.every((login) => asked.has(login)) ? "waiting" : "changes";
+    return asked.size && against.every((login) => asked.has(login)) ? "waiting" : "changes";
   }
   if (decision === "APPROVED") return "approved";
   return pr.isDraft ? "draft" : "waiting";
