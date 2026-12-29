@@ -21,8 +21,9 @@ Um layout para o [Herdr](https://herdr.dev) feito para quem trabalha com **vári
 - **Agentes** (⌘⇧O): um grafo vivo com projetos, sessões e os subagentes que cada uma chamou, com luz correndo nas linhas de quem trabalha. Passe o mouse para os detalhes, clique para ir, arraste, use a roda para o zoom. Em "Cards", o fim do que cada terminal mostra.
 - **Projeto › sessão** no topo, alinhado com o terminal; clique no nome da sessão para renomear.
 - **Abrir projeto** (o `+` de Projects): busca nas pastas em que você já trabalhou, vindas do Claude Code e do Zed, e um botão para escolher no Finder.
-- **Arquivo ao lado da sessão**: ⌘-clique em Files (ou o botão no topo do arquivo) abre o arquivo num painel com abas, que se atualiza quando o agente edita.
+- **Arquivo ao lado da sessão**: ⌘-clique em Files (ou o botão no topo do arquivo) abre o arquivo num painel com abas, que se atualiza quando o agente edita; Markdown aparece formatado.
 - **PRs e CI**: o cartão do projeto mostra os PRs abertos e o estado dos checks do branch; clique abre no GitHub.
+- **PR da sessão**: uma linha embaixo do estado, com o PR em que a sessão do Claude Code trabalha: vermelho com mudanças pedidas, amarelo esperando review, verde aprovado e roxo mergeado; clique abre no GitHub.
 - **Apelido, cor e ícone por projeto**: botão direito no projeto.
 - **Files** com os ícones do Material Icon Theme e busca, e **Changes** com os mesmos ícones.
 
@@ -59,6 +60,7 @@ Mods do Herdr são código com acesso ao seu computador. O GX7:
 - lê, em `~/.claude/projects`, as fichas dos subagentes das sessões abertas (nome, tipo, modelo, última ferramenta) e o fim da tela dos terminais dos agentes, só com a aba de agentes aberta;
 - troca, no `settings.json` do Herdr, os dois sons de aviso por um arquivo mudo (se você não tiver escolhido outros), porque quem toca é o GX7. Em outro layout os avisos ficam mudos: apague `sounds.done` e `sounds.blocked` para voltar aos originais;
 - roda `gh pr list` nos projetos abertos, a cada 90 segundos e só com a janela à vista (usa a rede e o seu login do `gh`; sem `gh`, nada aparece);
+- lê, nos registros das sessões abertas do Claude Code, os links dos PRs de cada uma, e roda `gh pr view` no mais recente, a cada minuto e só com a janela à vista (os já mergeados não são consultados de novo);
 - lê o arquivo que você abre ao lado de novo a cada 3 segundos;
 - lê, ao abrir o `+` de Projects, a lista de projetos do `~/.claude.json` e as pastas recentes no banco do Zed (com `sqlite3`, só leitura);
 - lê o `package.json` do projeto, para os botões de comando;

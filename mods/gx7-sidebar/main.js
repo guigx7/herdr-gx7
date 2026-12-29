@@ -10,7 +10,18 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, panes, machines, run, openOverlay, theme, layout, window, home, props, shared, setShared, nextCommand, updates, settings, exec, checking, setAgentOrder, appHome, terminals } from "herdr";
 import { Pulls } from "./pulls.js";
+import { SessionPrs } from "./session-prs.js";
 import { ClaudeSync, CLAUDE_COLORS, claudeColor, isClaude } from "./claude.js";
+
+// Where a session's pull request stands: its words and colour.
+const REVIEW = {
+  changes: ["Changes requested", (t) => t.blocked],
+  waiting: ["Awaiting review", (t) => t.working],
+  approved: ["Approved", (t) => t.done],
+  merged: ["Merged", () => "#a371f7"],
+  draft: ["Draft", (t) => t.dim],
+  closed: ["Closed", (t) => t.dim],
+};
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const RAIL_ICON_SIZE = 18;
@@ -444,7 +455,8 @@ export default class GX7Sidebar extends View {
   // Follows Claude's /color both ways, every few
   // seconds, or three times a minute while the window is out of sight.
   followClaude(cx) {
-    const sync = new ClaudeSync();
+    const sync = this.claude = new ClaudeSync();
+    this.sessionPrs = new SessionPrs();
     let busy = false;
     let skipped = 0;
     cx.timer.every(4000, (cx) => {
@@ -452,11 +464,12 @@ export default class GX7Sidebar extends View {
       if (window()?.visible === false && ++skipped < 5) return;
       skipped = 0;
       busy = true;
-      cx.spawn(async () => {
+      cx.spawn(async (cx) => {
         try {
           const changed = await sync.look(shared("gx7.palette") ?? {});
           if (Object.keys(changed).length) setShared("gx7.palette", { ...(shared("gx7.palette") ?? {}), ...changed });
         } catch {}
+        this.sessionPrs.look(agents().map((agent) => sync.prs(agent.address).at(-1)).filter(Boolean), cx);
         busy = false;
       });
     });
@@ -688,9 +701,10 @@ export default class GX7Sidebar extends View {
     const name = sessionName(tab, pane, space);
     const doing = pane?.program?.agent && !settled ? activity(pane, this.reports.get(pane.terminal), name) : null;
     const tone = { working: t.working, blocked: t.blocked, done: t.done }[pane?.status] ?? t.dim;
+    const review = doing ? this.review(t, tab, pane) : null;
     return h_flex()
       .id(id)
-      .h(doing ? 50 : 36)
+      .h(review ? 68 : doing ? 50 : 36)
       .mx(3)
       .flex_none()
       .pl(indent)
@@ -710,7 +724,8 @@ export default class GX7Sidebar extends View {
       .child(this.badgeOf(t, pane?.program, color, tab.status, doing ? 34 : 26))
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(div().w_full().truncate().child(name))
-        .when(Boolean(doing), (el) => el.child(div().w_full().truncate().text_size(11).text_color(tone).child(doing))))
+        .when(Boolean(doing), (el) => el.child(div().w_full().truncate().text_size(11).text_color(tone).child(doing)))
+        .when(Boolean(review), (el) => el.child(review)))
       .when(settled, (el) => el.child(div().flex_none().max_w(90).truncate().text_size(11).child(space.name)))
       .when(tab.zoomed, (el) => el.child(div().flex_none().font_family("Geist Mono").text_size(10).text_color(t.dim).child("Z")))
       .when(hovered, (el) => el
@@ -722,6 +737,25 @@ export default class GX7Sidebar extends View {
         .text_color(working ? t.working : t.dim)
         .tooltip(working ? `Working for ${time}` : `Last change ${time} ago`)
         .child(time)));
+  }
+
+  // The pull request a session is about, coloured by its review. Click opens it.
+  review(t, tab, pane) {
+    const urls = this.claude?.prs(pane.terminal) ?? [];
+    const pr = this.sessionPrs?.of(urls.at(-1));
+    if (!pr) return null;
+    const [words, tone] = REVIEW[pr.state];
+    const partly = pr.state === "waiting" && pr.approvals > 0 ? ` · ${pr.approvals} approved` : "";
+    const others = urls.slice(0, -1).reverse().map((url) => `#${url.split("/").pop()}`);
+    return h_flex().id(`review-${tab.id}`).max_w_full().min_w(0).h(16).gap(4).items_center().text_size(11).text_color(tone(t))
+      .cursor_pointer().hover((s) => s.opacity(0.75))
+      .tooltip([`#${pr.number} ${pr.title}`, `${words}${partly}`, others.length && `also in this session: ${others.slice(0, 6).join(", ")}${others.length > 6 ? "…" : ""}`].filter(Boolean).join(" · "))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [pr.url]).catch(() => {}); })
+      .child(svg(this.m("pull")).size(11).flex_none())
+      .child(div().flex_none().font_family("Geist Mono").text_size(10).child(`#${pr.number}`))
+      .child(div().min_w(0).truncate().child(`${words}${partly}`))
+      .when(others.length > 0, (el) => el.child(div().flex_none().font_family("Geist Mono").text_size(10).text_color(t.dim).child(`+${others.length}`)));
   }
 
   // A branch's pull request with its checks; or, for a project whose branch has
