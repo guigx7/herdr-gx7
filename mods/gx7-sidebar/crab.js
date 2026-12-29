@@ -3,11 +3,13 @@
 // the person. A scene is 32 units square, drawn with plain boxes.
 //
 // All of it moves natively (loop, spin, frames), so this script never runs for
-// it. The resting scenes only use slow frames(): nothing to draw in between.
+// it. The resting scenes draw little: slow frames(), and the coffee break moves
+// one step per `beat`, which the sidebar counts.
 
 import { div, svg } from "gpui-kit";
 
 const INK = "#22131a", PAPER = "#fff3cf";
+const STEAM = ["(", ")", "(", " ", " ", " "];
 const M = (name) => `mods/gx7-sidebar/${name}.svg`;
 
 // Each draws with the pen `p` below. Motions are [property, from, to, ms there and back].
@@ -43,14 +45,31 @@ const SCENES = {
     p.group(8, 14, ["left", 7.1, 8.9, 1400], p.legs(3), p.box(-3, -1, 3.2, 7), p.box(16, -1, 3.2, 7), p.body(), p.icon("smile", 2.3, 2, 4, p.color), p.icon("smile", 9.7, 2, 4, p.color)),
     p.group(0, 0, ["left", -0.9, 0.9, 1400], p.icon("star", 10, 1.4, 12, "#ffd84a", ["top", 1.4, 0.4, 700])),
     ...[[3, 6, 2, 960], [27, 5, 2, 1300], [26, 11, 1.5, 780], [5, 12, 1.5, 1120]].map(([x, y, w, ms]) => p.box(x, y, w, w, "#fff", ["opacity", 0, 1, ms]))],
-  idle: (p) => [p.shade(3, 26), p.group(4, 15.5, null, p.arm(-1, 5), p.arm(1, 5), p.body(), p.eyes(3)), p.box(4.5, 25.5, 5, 2), p.box(13.5, 25.5, 5, 2),
-    p.box(27.2, 19.5, 3, 4.4, "#ffe9d6", null, 1.2), p.box(20.4, 18, 8, 8.2, "#ffe9d6", null, 1.2), p.box(21.5, 18.9, 5.8, 1.6, "#6b3f2a"),
-    p.text(21, 9.6, 7, ["(", ")"], 900), p.text(24, 9.6, 7, [")", "("], 900)],
+  // A coffee break, a beat at a time: a look around, a look at the mug, up it
+  // goes, two gulps with the eyes shut, and back down with a smile.
+  idle: (p) => {
+    const beat = p.beat % BEATS;
+    const up = beat >= 3 && beat <= 5;
+    const lean = [0, 0, 0, -0.8, -1.8, -0.8, 0, 0][beat];
+    const look = [-1.4, 0, 1.4, 0.6, 0, 0, 0, 0][beat];
+    const face = up ? [p.box(3, 2.6, 2.6, 1, p.color), p.box(10.4, 2.6, 2.6, 1, p.color)]
+      : beat === 6 ? [p.icon("smile", 2.3, 2, 4, p.color), p.icon("smile", 9.7, 2, 4, p.color)]
+      : [p.box(3, 3, 2, 3, p.color), p.box(11, 3, 2, 3, p.color)];
+    return [p.shade(3, 26), p.box(4.5, 25.5, 5, 2), p.box(13.5, 25.5, 5, 2),
+      p.ease("body", 4, 15.5 + lean, p.arm(-1, 5), p.body(), p.ease("eyes", look, 0, ...face)),
+      p.ease("mug", up ? 9.4 : 20.4, up ? 19.4 + lean : 18,
+        p.box(6.8, 1.5, 3, 4.4, "#ffe9d6", null, 1.2), p.box(0, 0, 8, 8.2, "#ffe9d6", null, 1.2), p.box(1.1, 0.9, 5.8, 1.6, "#6b3f2a"),
+        p.box(up ? 6.4 : -1, 3.4, 3, 3), ...p.steam(0.8, -4.6, 0), ...p.steam(4, -4.6, 2))];
+  },
   sleep: (p) => [p.shade(6, 20), p.group(8, 17, null, p.box(-3, 6, 3.2, 3), p.box(16, 6, 3.2, 3), p.body(), p.box(2.5, 5.5, 3, 1, p.color), p.box(10.5, 5.5, 3, 1, p.color)),
     p.text(17, 8.5, 7, ["z", "z", "z", " "], 900), p.text(20.5, 4, 8, [" ", "z", "z", " "], 900), p.text(24.500, 0, 9, [" ", " ", "z", " "], 900)],
 };
 
-function pen(size, color) {
+export const BEATS = 8; // of the coffee break, about a second each
+
+const GLIDE = { duration: 420, easing: "ease-in-out" };
+
+function pen(size, color, beat, key) {
   const u = size / 32;
   const move = (el, motion) => {
     if (!motion) return el;
@@ -61,8 +80,15 @@ function pen(size, color) {
   const at = (x, y) => div().absolute().left(x * u).top(y * u);
   const p = {
     color,
+    beat,
     box: (x, y, w, h, fill = "#fff", motion, round = 0) => move(at(x, y).w(w * u).h(h * u).bg(fill).rounded(round * u), motion),
     group: (x, y, motion, ...children) => move(at(x, y).size(0).children(children.flat()), motion),
+    // Glides to where the next beat puts it.
+    ease: (id, x, y, ...children) => div().absolute().left(x * u).top(0).size(0).id(`crab-${key}-${id}-x`).transition("left", GLIDE)
+      .child(div().absolute().left(0).top(y * u).size(0).id(`crab-${key}-${id}-y`).transition("top", GLIDE).children(children.flat())),
+    // A curl of steam climbing three rows.
+    steam: (x, y, late) => [0, 1, 2].map((row) => p.text(x, y - row * 3.4, 5.5,
+      STEAM.map((_, i) => STEAM[(i - row - late + 12) % STEAM.length]), 210)),
     icon: (name, x, y, w, fill, motion) => move(svg(M(name)).absolute().left(x * u).top(y * u).size(w * u).text_color(fill), motion),
     text: (x, y, size, list, ms) => at(x, y).text_size(size * u).line_height(1.2).font_bold().text_color("#fff").frames(list, ms).child(list[0]),
     // Shows for the part of the way past `from` (0 to 1): below it the opacity is under zero.
@@ -79,9 +105,9 @@ function pen(size, color) {
 }
 
 // The tile: the session's colour with its scene. `dim` is that colour asleep.
-export function crab(scene, size, color, dim) {
+export function crab(scene, size, color, dim, beat = 0, key = "") {
   const tile = scene === "sleep" ? dim : color;
   return div().relative().size(size).flex_none().overflow_hidden().rounded(size * 0.27).bg(tile)
     .child(svg(M("floor")).absolute().left(0).top(0).size(size).text_color("#00000033"))
-    .child(div().absolute().left(0).top(0).size(size).when(scene === "sleep", (el) => el.opacity(0.7)).children(SCENES[scene](pen(size, tile)).flat()));
+    .child(div().absolute().left(0).top(0).size(size).when(scene === "sleep", (el) => el.opacity(0.7)).children(SCENES[scene](pen(size, tile, beat, key)).flat()));
 }

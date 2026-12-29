@@ -12,7 +12,7 @@ import { spaces, agents, panes, machines, run, openOverlay, theme, layout, windo
 import { Pulls } from "./pulls.js";
 import { SessionPrs, ORDER } from "./session-prs.js";
 import { GAP, SLOT, tops, slotAt, moves } from "./drag.js";
-import { crab } from "./crab.js";
+import { crab, BEATS } from "./crab.js";
 import { Doing, scene } from "./doing.js";
 import { ClaudeSync, CLAUDE_COLORS, claudeColor, isClaude } from "./claude.js";
 
@@ -465,6 +465,11 @@ export default class GX7Sidebar extends View {
     // The figure follows the tools closely: a light look, only at those working.
     const doing = this.doing = new Doing();
     let looking = false;
+    cx.timer.every(1000, (cx) => {
+      if (!this.resting || rail() || window()?.visible === false) return;
+      this.beat = ((this.beat ?? 0) + 1) % BEATS;
+      cx.notify();
+    });
     cx.timer.every(1500, (cx) => {
       if (looking || rail() || window()?.visible === false) return;
       looking = true;
@@ -536,11 +541,11 @@ export default class GX7Sidebar extends View {
   // A session's mark: what runs in it, on the session's own colour, with its
   // status on the corner.
   // Claude's figure acts out what the session is doing, given its `act`.
-  badgeOf(t, program, color, status, size = 26, act = null) {
+  badgeOf(t, program, color, status, size = 26, act = null, turn = 0, key = "") {
     // Claude's glyph is wide and short: it takes nearly the whole tile.
     const glyph = Math.round(size * (program?.key === "claude" ? 0.76 : 0.62));
     return div().relative().size(size + 2).flex_none().flex().items_center().justify_center()
-      .child(act ? crab(act, size, color, blend(color, 0.45)) : div().size(size).flex().items_center().justify_center().rounded(size > 28 ? 9 : 7)
+      .child(act ? crab(act, size, color, blend(color, 0.45), (this.beat ?? 0) + turn, key) : div().size(size).flex().items_center().justify_center().rounded(size > 28 ? 9 : 7)
         .bg(color).child(glyphOn(program, color, glyph)))
       .when(Boolean(status) && status !== "idle", (el) => el.child(div().absolute().right(-2).bottom(-2).size(11).rounded_full()
         .bg(t.chrome).flex().items_center().justify_center()
@@ -743,7 +748,7 @@ export default class GX7Sidebar extends View {
       .on_click(() => { run("space.select", { id: space.id }); run("tab.select", { id: tab.id }); showWork(); })
       .on_mouse_down("left", (e) => { if (e.click_count === 2) run("tab.rename", { id: tab.id }); })
       .on_mouse_down("right", () => openOverlay({ mod: "menu", kind: "popup", width: 220, height: 320, props: { tab: "tab", target: { id: tab.id, space: space.id } } }))
-      .child(this.badgeOf(t, pane?.program, color, tab.status, act ? 40 : doing ? 34 : 26, act))
+      .child(this.badgeOf(t, pane?.program, color, tab.status, act ? 40 : doing ? 34 : 26, act, act === "idle" ? this.resting++ * 3 : 0, tab.id))
       .child(v_flex().flex_1().min_w(0).gap(1)
         .child(div().w_full().truncate().child(name))
         .when(Boolean(doing), (el) => el.child(div().w_full().truncate().text_size(11).text_color(tone).child(doing)))
@@ -904,6 +909,7 @@ export default class GX7Sidebar extends View {
     for (const pane of panes()) if (pane.terminal && !lead.has(pane.tab)) lead.set(pane.tab, pane);
     // The agent in a split names the session, wherever its pane is.
     for (const pane of panes()) if (pane.program?.agent && !lead.get(pane.tab)?.program?.agent) lead.set(pane.tab, pane);
+    this.resting = 0; // sessions on a coffee break, each at its own point of it
     this.reports = new Map(terminals().map((terminal) => [terminal.address, terminal.report]));
     const all = this.inLandedOrder(this.groups(list, lead, this.cx));
     const custom = shared("gx7.custom") ?? {};
