@@ -77,7 +77,7 @@ export default class GX7Overview extends View {
       while (this.mode === "graph" && showing() && window()?.visible !== false && this.graph.tick()) {
         this.frame = true;
         cx.notify();
-        await cx.sleep(this.graph.heat > 0 ? 33 : 50);
+        await cx.sleep(this.graph.moving ? 24 : 50);
       }
       this.awake = false;
     });
@@ -120,7 +120,8 @@ export default class GX7Overview extends View {
     if (this.mode === "graph" && now) {
       if (!this.frame || Date.now() - (this.updated ?? 0) > 500) { this.graph.update(list, this.subagents); this.updated = Date.now(); }
       this.frame = false;
-      if (this.graph.heat > 0 || this.graph.busy) this.wake(cx);
+      if (this.graph.moving && window()?.visible === false) this.graph.jump();
+      if (this.graph.moving || this.graph.busy) this.wake(cx);
     }
     const subs = [...this.subagents.values()].flat();
     const running = subs.filter((sub) => sub.state === "running").length;

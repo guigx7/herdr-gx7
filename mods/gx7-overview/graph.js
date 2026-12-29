@@ -1,20 +1,19 @@
-// The agents as a living graph: projects, their sessions, the subagents each
-// one sent out. Nodes push each other apart and links pull them together, until
-// they settle; light runs along the links of whatever is working.
+// The agents as a living map: an island per project, its sessions around its
+// mark, and the subagents each one sent out: moons once they finish, standing
+// at its side while they run. Light runs along the links of whatever works.
+// arrange.js says where everything goes; here it glides there and is drawn.
 //
-// Drag a node or the background, scroll to zoom, click to go.
+// Drag a session, an island or the background, scroll to zoom, click to go.
 
 import { div, svg, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run } from "herdr";
+import { arrange, along, bow, sweep, sweeping, HUB, ICON, SUB, MOON, LABEL, SUBLABEL } from "./arrange.js";
 import { ago, glyph, goTo, projectMark, tone } from "./look.js";
 
-const SHOWN = 14; // subagents drawn per session: the running ones, then the newest
-const SIZE = { project: 58, session: 46, sub: 26, more: 26 };
-const LENGTH = { session: 210, sub: 135, more: 135 };
-// The room a node and its label take, from its centre.
-const ROOM = { project: [75, 58, 74], session: [88, 44, 66], sub: [64, 28, 48], more: [40, 26, 40] }; // half width, above, below
-const WEIGHT = { project: 3.2, session: 2.2, sub: 1, more: 1 };
+const SHOWN = 14; // moons per session, the newest; the rest are a number
+const SIZE = { project: HUB, session: ICON, sub: SUB, moon: MOON, more: 21 };
+const EDGE = 18; // between the islands and the page's edge
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const alpha = (color, share) => `${color.slice(0, 7)}${Math.round(clamp(share, 0, 1) * 255).toString(16).padStart(2, "0")}`;
 
@@ -22,7 +21,10 @@ export class Graph {
   constructor() {
     this.nodes = new Map();
     this.links = [];
-    this.heat = 0;
+    this.islands = [];
+    this.moved = new Map(); // what was dragged -> how far from its place
+    this.order = [];
+    this.moving = false;
     this.phase = 0;
     this.view = { x: 0, y: 0, zoom: 1 };
     this.free = false; // moved by hand: stop fitting the view
@@ -35,122 +37,146 @@ export class Graph {
     return this.links.some((link) => link.live);
   }
 
-  // Takes the agents as they are now, and keeps every node where it was.
+  // Takes the agents as they are now. A node keeps where it was and glides to
+  // its new place; a new one comes out of its parent.
   update(sessions, subagents) {
     const next = new Map();
     const links = [];
+    const projects = new Map();
     const add = (id, kind, data, parent) => {
-      const was = this.nodes.get(id);
-      const from = parent && next.get(parent);
-      let spot = was;
-      if (!was) {
-        // Fanned out behind its parent, away from what the parent hangs from.
-        const over = from?.parent && next.get(from.parent);
-        const nth = links.filter((link) => link.from === parent).length;
-        const turn = over ? Math.atan2(from.y - over.y, from.x - over.x) + Math.ceil(nth / 2) * (nth % 2 ? 0.62 : -0.62) : next.size * 2.399963;
-        const far = from ? LENGTH[kind] * (nth > 8 ? 1.5 : 1) : 260 * Math.sqrt(next.size);
-        spot = { x: (from?.x ?? 0) + Math.cos(turn) * far, y: (from?.y ?? 0) + Math.sin(turn) * far, vx: 0, vy: 0 };
-        this.heat = 1;
-      }
-      const node = { id, kind, parent: parent ?? null, x: spot.x, y: spot.y, vx: spot.vx, vy: spot.vy, ...data };
-      next.set(id, node);
-      if (from) links.push({ from: from.id, to: id, live: Boolean(data.live), color: data.color, faded: data.faded });
+      const was = this.nodes.get(id), from = this.nodes.get(parent);
+      next.set(id, { id, kind, parent: parent ?? null, x: was?.x ?? from?.x ?? null, y: was?.y ?? from?.y ?? null, ...data });
+      if (parent) links.push({ from: parent, to: id, live: Boolean(data.live), color: data.color, moon: kind === "moon" || kind === "more" });
     };
-    for (const session of sessions) {
-      const project = session.project;
-      if (!next.has(`p${project.id}`)) add(`p${project.id}`, "project", { project, color: project.color.slice(0, 7), label: project.name });
-      const own = subagents.get(session.address) ?? [];
-      const here = `s${session.address}`;
-      add(here, "session", { session, color: session.color, label: session.name, live: session.status === "working" }, `p${project.id}`);
-      const running = own.filter((sub) => sub.state === "running");
-      const picked = [...running, ...own.filter((sub) => sub.state !== "running")].slice(0, Math.max(SHOWN, running.length));
-      const ids = new Set(picked.map((sub) => sub.id));
-      // Parents first, so a subagent's own subagents hang from it.
-      const left = [...picked];
-      const placed = new Set();
-      while (left.length) {
-        const at = left.findIndex((sub) => !sub.parent || !ids.has(sub.parent) || placed.has(sub.parent));
-        const [sub] = left.splice(Math.max(0, at), 1);
-        placed.add(sub.id);
-        add(`${here}/${sub.id}`, "sub", { sub, session, color: session.color, label: sub.name, live: sub.state === "running", faded: sub.state !== "running" },
-          sub.parent && placed.has(sub.parent) && next.has(`${here}/${sub.parent}`) ? `${here}/${sub.parent}` : here);
+    // Always in the same order, whatever each is doing.
+    const by = (key) => (a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+    for (const session of [...sessions].sort(by((one) => `${one.project.id} ${one.address}`))) {
+      const { project } = session, home = `p${project.id}`, here = `s${session.address}`;
+      if (!projects.has(home)) {
+        projects.set(home, { id: home, sessions: [] });
+        add(home, "project", { project, color: project.color.slice(0, 7), label: project.name });
       }
-      if (own.length > picked.length) add(`${here}/more`, "more", { session, count: own.length - picked.length, color: session.color, label: "earlier", faded: true }, here);
+      const own = subagents.get(session.address) ?? [];
+      add(here, "session", { session, own, color: session.color, label: session.name, live: session.status === "working" }, home);
+      const running = own.filter((one) => one.state === "running");
+      const live = new Set(running.map((one) => one.id));
+      const over = own.filter((one) => one.state !== "running");
+      const name = (id) => `${here}/${id}`;
+      const parentOf = (one) => (one.parent && one.parent !== one.id && live.has(one.parent) ? one.parent : null);
+      for (const one of running) add(name(one.id), "sub", { sub: one, session, color: session.color, label: one.name, live: true }, parentOf(one) ? name(one.parent) : here);
+      for (const one of over.slice(0, SHOWN)) add(name(one.id), "moon", { sub: one, session, color: session.color, label: one.name }, here);
+      if (over.length > SHOWN) add(name("more"), "more", { session, count: over.length - SHOWN, color: session.color, label: "earlier" }, here);
+      projects.get(home).sessions.push({ id: here, running: running.map((one) => ({ id: name(one.id), parent: parentOf(one) && name(one.parent) })),
+        moons: [...over.slice(0, SHOWN).map((one) => name(one.id)), ...(over.length > SHOWN ? [name("more")] : [])] });
     }
-    if (next.size !== this.nodes.size) this.heat = Math.max(this.heat, 0.6);
     this.nodes = next;
     this.links = links;
+    this.projects = [...projects.values()];
+    for (const id of this.moved.keys()) if (!next.has(id)) this.moved.delete(id);
     if (this.held && !next.has(this.held.id) && this.held.id !== "background") this.held = null;
     if (this.hovered && !next.has(this.hovered)) this.hovered = null;
+    this.plan();
   }
 
-  // One step of the forces.
-  step() {
-    const all = [...this.nodes.values()];
-    const heat = this.heat;
-    for (let i = 0; i < all.length; i++) {
-      const a = all[i];
-      for (let j = i + 1; j < all.length; j++) {
-        const b = all[j];
-        let dx = a.x - b.x || 0.1, dy = a.y - b.y || 0.1;
-        // Labels are wide and sit below: count height a little more.
-        const d2 = Math.max(400, dx * dx * 0.8 + dy * dy * 1.3);
-        const push = (60000 * WEIGHT[a.kind] * WEIGHT[b.kind] * heat) / d2 / Math.sqrt(d2);
-        a.vx += (dx * push) / WEIGHT[a.kind]; a.vy += (dy * push) / WEIGHT[a.kind];
-        b.vx -= (dx * push) / WEIGHT[b.kind]; b.vy -= (dy * push) / WEIGHT[b.kind];
+  // Works out the places again when what is there, or the page, changed.
+  plan() {
+    const { width, height } = this.box;
+    const key = JSON.stringify([this.projects, Math.round(width / 20), Math.round(height / 20)]);
+    if (key !== this.planned) {
+      this.planned = key;
+      this.places = arrange(this.projects ?? [], { width, height }, this.order);
+      this.order = this.places.order;
+    }
+    for (const node of this.nodes.values()) {
+      const [x, y] = this.target(node);
+      node.flip = this.places.spots.get(node.id)?.flip;
+      if (node.x === null) { node.x = x; node.y = y; }
+      if (Math.abs(node.x - x) > 0.3 || Math.abs(node.y - y) > 0.3) this.moving = true;
+    }
+    this.islands = this.projects.map(({ id, sessions }) => {
+      const [dx, dy] = this.away(id);
+      const box = this.places.boxes.get(id).map((v, i) => v + (i % 2 ? dy : dx));
+      // It stretches after a session dragged out of it.
+      for (const session of sessions) {
+        if (!this.moved.has(session.id)) continue;
+        const [sx, sy] = this.away(session.id);
+        for (const [x0, y0, x1, y1] of this.places.rects.get(session.id)) {
+          box[0] = Math.min(box[0], x0 + sx - 24); box[1] = Math.min(box[1], y0 + sy - 24);
+          box[2] = Math.max(box[2], x1 + sx + 24); box[3] = Math.max(box[3], y1 + sy + 24);
+        }
       }
-      a.vx -= a.x * 0.005 * heat; a.vy -= a.y * 0.010 * heat; // a wide page
-    }
-    for (const link of this.links) {
-      const a = this.nodes.get(link.from), b = this.nodes.get(link.to);
-      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
-      const pull = ((d - LENGTH[b.kind]) / d) * 0.16 * heat;
-      const share = WEIGHT[b.kind] / (WEIGHT[a.kind] + WEIGHT[b.kind]);
-      a.vx += dx * pull * share; a.vy += dy * pull * share;
-      b.vx -= dx * pull * (1 - share); b.vy -= dy * pull * (1 - share);
-    }
-    for (const node of all) {
-      if (this.held?.id === node.id) { node.vx = node.vy = 0; continue; }
-      node.vx = clamp(node.vx * 0.72, -40, 40); node.vy = clamp(node.vy * 0.72, -40, 40);
-      node.x += node.vx; node.y += node.vy;
-    }
-    // No node over another one or its label: part them along the shorter way.
-    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-      const a = all[i], b = all[j], [wa, ua, da] = ROOM[a.kind], [wb, ub, db] = ROOM[b.kind];
-      const dx = b.x - a.x, dy = b.y - a.y;
-      const ox = wa + wb - Math.abs(dx), oy = (dy > 0 ? da + ub : db + ua) - Math.abs(dy);
-      if (ox <= 0 || oy <= 0) continue;
-      const share = this.held?.id === a.id ? 0 : this.held?.id === b.id ? 1 : WEIGHT[b.kind] / (WEIGHT[a.kind] + WEIGHT[b.kind]);
-      const side = ox < oy ? [Math.sign(dx || 1) * ox * 0.5, 0] : [0, Math.sign(dy || 1) * oy * 0.5];
-      a.x -= side[0] * share; a.y -= side[1] * share;
-      b.x += side[0] * (1 - share); b.y += side[1] * (1 - share);
-    }
-    this.heat = heat < 0.02 ? 0 : heat * (this.held && this.held.id !== "background" ? 1 : 0.975);
+      const was = this.islands.find((one) => one.id === id);
+      if (was && box.some((v, i) => Math.abs(v - was.at[i]) > 0.3)) this.moving = true;
+      return { id, box, at: was?.at ?? box, count: sessions.length };
+    });
+  }
+
+  // How far a node was dragged, with what it hangs from.
+  away(id) {
+    let x = 0, y = 0;
+    for (let up = id; up; up = this.nodes.get(up)?.parent) { const by = this.moved.get(up); if (by) { x += by[0]; y += by[1]; } }
+    return [x, y];
+  }
+
+  target(node) {
+    const spot = this.places.spots.get(node.id) ?? { x: 0, y: 0 }, [x, y] = this.away(node.id);
+    return [spot.x + x, spot.y + y];
   }
 
   // Moves everything on by one frame. False when nothing moves any more.
   tick() {
-    const moving = this.heat > 0;
-    if (moving) this.step();
-    if (!this.free) moving ? this.fit(0.18) : this.fit(1);
+    if (this.moving) {
+      const share = this.held?.moved ? 0.55 : 0.2;
+      let left = false;
+      for (const node of this.nodes.values()) {
+        const [x, y] = this.target(node);
+        node.x += (x - node.x) * share; node.y += (y - node.y) * share;
+        if (Math.abs(node.x - x) > 0.3 || Math.abs(node.y - y) > 0.3) left = true;
+        else { node.x = x; node.y = y; }
+      }
+      for (const one of this.islands) {
+        one.at = one.at.map((v, i) => v + (one.box[i] - v) * share);
+        if (one.at.some((v, i) => Math.abs(one.box[i] - v) > 0.3)) left = true;
+        else one.at = one.box;
+      }
+      this.moving = left;
+    }
+    if (!this.free && this.fit(0.2)) this.moving = true;
     if (this.busy) this.phase = (this.phase + 0.011) % 1;
-    return moving || this.busy;
+    return this.moving || this.busy;
   }
 
-  // Eases the view to show every node.
+  // Straight to where it was going, when nobody is there to see it glide.
+  jump() {
+    for (const node of this.nodes.values()) [node.x, node.y] = this.target(node);
+    for (const one of this.islands) one.at = one.box;
+    if (!this.free) this.fit(1);
+    this.moving = false;
+  }
+
+  // Eases the view to show every island. True while it is on its way.
   fit(share) {
-    const all = [...this.nodes.values()];
-    if (!all.length) return;
-    const xs = all.map((n) => n.x), ys = all.map((n) => n.y);
-    const x0 = Math.min(...xs) - 95, x1 = Math.max(...xs) + 95, y0 = Math.min(...ys) - 55, y1 = Math.max(...ys) + 80;
-    const zoom = clamp(Math.min(this.box.width / (x1 - x0), this.box.height / (y1 - y0)), 0.35, 1.35);
+    if (!this.islands.length) return false;
+    const x0 = Math.min(...this.islands.map(({ box }) => box[0])), y0 = Math.min(...this.islands.map(({ box }) => box[1]));
+    const x1 = Math.max(...this.islands.map(({ box }) => box[2])), y1 = Math.max(...this.islands.map(({ box }) => box[3]));
+    const zoom = clamp(Math.min((this.box.width - EDGE * 2) / (x1 - x0), (this.box.height - EDGE * 2) / (y1 - y0)), 0.25, 1.3);
     const to = { zoom, x: -((x0 + x1) / 2) * zoom, y: -((y0 + y1) / 2) * zoom };
+    const far = Math.abs(to.x - this.view.x) > 0.5 || Math.abs(to.y - this.view.y) > 0.5 || Math.abs(to.zoom - this.view.zoom) > 0.002;
+    if (!far || share === 1) { this.view = to; return false; }
     for (const key of ["x", "y", "zoom"]) this.view[key] += (to[key] - this.view[key]) * share;
+    return true;
   }
 
-  place(node) {
-    const { x, y, zoom } = this.view;
-    return [this.box.width / 2 + x + node.x * zoom, this.box.height / 2 + y + node.y * zoom];
+  // Everything back in its place and in view.
+  tidy() {
+    this.moved.clear();
+    this.free = false;
+    this.plan();
+    this.moving = true;
+  }
+
+  spot(x, y) {
+    return [this.box.width / 2 + this.view.x + x * this.view.zoom, this.box.height / 2 + this.view.y + y * this.view.zoom];
   }
 
   // The hovered node with what it hangs from and what hangs from it.
@@ -158,7 +184,7 @@ export class Graph {
     if (!this.hovered) return null;
     const out = new Set([this.hovered]);
     for (let up = this.nodes.get(this.hovered)?.parent; up; up = this.nodes.get(up)?.parent) out.add(up);
-    for (const link of this.links) if (out.has(link.from) && (link.from === this.hovered || this.under(link.from))) out.add(link.to);
+    for (const node of this.nodes.values()) if (this.under(node.id)) out.add(node.id);
     return out;
   }
 
@@ -167,30 +193,49 @@ export class Graph {
     return false;
   }
 
-  // A gentle bow, always to the same side of the link.
-  curve(link) {
-    const [x0, y0] = this.place(this.nodes.get(link.from)), [x1, y1] = this.place(this.nodes.get(link.to));
-    const bow = 0.13;
-    return { x0, y0, x1, y1, cx: (x0 + x1) / 2 - (y1 - y0) * bow, cy: (y0 + y1) / 2 + (x1 - x0) * bow };
+  // A project's ground, in its colour, with its name in the corner.
+  ground(t, one, near) {
+    const node = this.nodes.get(one.id), z = this.view.zoom;
+    const [x0, y0] = this.spot(one.at[0], one.at[1]), [x1, y1] = this.spot(one.at[2], one.at[3]);
+    const lit = !near || near.has(one.id);
+    // Only a painted path takes a gradient.
+    const r = 20 * z, shape = PathBuilder.fill().move_to(x0 + r, y0).line_to(x1 - r, y0).curve_to(x1, y0 + r, x1, y0).line_to(x1, y1 - r).curve_to(x1 - r, y1, x1, y1)
+      .line_to(x0 + r, y1).curve_to(x0, y1 - r, x0, y1).line_to(x0, y0 + r).curve_to(x0 + r, y0, x0, y0).close().build();
+    const fill = globalThis.window.paint_path(shape, Background.linear_gradient(160, alpha(node.color, lit ? 0.11 : 0.04), alpha(node.color, lit ? 0.03 : 0.01))).absolute().top(0).left(0).size_full();
+    return [fill, div().absolute().left(x0).top(y0).w(x1 - x0).h(y1 - y0).rounded(Math.round(r)).opacity(lit ? 1 : 0.4)
+      .border_1().border_color(alpha(node.color, 0.17))
+      .child(h_flex().absolute().left(16 * z).top(11 * z).right(16 * z).h(18 * Math.max(z, 0.7)).gap(7).items_center()
+        .child(div().min_w(0).truncate().text_size(clamp(13 * z, 9.5, 19)).font_medium().text_color(t.foreground).child(node.label))
+        .when(z > 0.5, (el) => el.child(div().flex_none().text_size(clamp(11 * z, 9, 16)).text_color(alpha(node.color, 0.75)).child(`${one.count} session${one.count > 1 ? "s" : ""}`))))];
   }
 
   wire(t, link, near) {
-    const { x0, y0, x1, y1, cx, cy } = this.curve(link);
+    const a = this.nodes.get(link.from), b = this.nodes.get(link.to);
+    const [x0, y0] = this.spot(a.x, a.y), [x1, y1] = this.spot(b.x, b.y);
     const lit = near ? near.has(link.from) && near.has(link.to) : true;
-    const strength = (lit ? 1 : 0.18) * (link.live ? 0.95 : link.faded ? 0.38 : 0.62) * (near && lit ? 1.35 : 1);
-    const from = this.nodes.get(link.from).color, to = link.color;
+    const z = this.view.zoom;
+    if (link.moon) {
+      // A short spoke, from the icon's edge to the moon's.
+      const far = Math.hypot(x1 - x0, y1 - y0) || 1, from = Math.min(1, (30 * z) / far), to = Math.max(from, 1 - (MOON * 0.5 * z) / far);
+      return [globalThis.window.paint_path(PathBuilder.stroke(1).move_to(x0 + (x1 - x0) * from, y0 + (y1 - y0) * from).line_to(x0 + (x1 - x0) * to, y0 + (y1 - y0) * to).build(),
+        Background.solid(alpha(link.color, lit ? (near ? 0.6 : 0.34) : 0.08))).absolute().top(0).left(0).size_full()];
+    }
+    const level = b.kind === "sub", path = (width) => {
+      const pen = PathBuilder.stroke(width).move_to(x0, y0);
+      return (level ? pen.cubic_bezier_to(x1, y1, ...sweep(x0, y0, x1, y1)) : pen.curve_to(x1, y1, ...bow(x0, y0, x1, y1))).build();
+    };
+    const strength = (lit ? 1 : 0.18) * (link.live ? 0.95 : 0.6) * (near && lit ? 1.35 : 1);
     // GPUI measures the angle from the top, clockwise, as CSS does.
     const angle = ((Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI + 90 + 360) % 360;
     const line = (width, share) => globalThis.window.paint_path(
-      PathBuilder.stroke(width).move_to(x0, y0).curve_to(x1, y1, cx, cy).build(),
-      Background.linear_gradient(angle, alpha(from, share * 0.7), alpha(to, share))).absolute().top(0).left(0).size_full();
-    const out = [line(link.live ? 9 : 6, strength * 0.1), line(link.live ? 2 : 1.4, strength)];
+      path(width),
+      Background.linear_gradient(angle, alpha(a.color, share * 0.7), alpha(link.color, share))).absolute().top(0).left(0).size_full();
+    const out = [line(link.live ? 8 : 5, strength * 0.1), line(link.live ? 2 : 1.4, strength)];
     if (link.live) {
       for (const [lag, size, share] of [[0, 6, 1], [0.03, 4.5, 0.6], [0.06, 3, 0.35], [0.5, 6, 1], [0.53, 4.5, 0.6], [0.56, 3, 0.35]]) {
-        const p = (this.phase * 2 + 1 - lag) % 1, q = 1 - p;
-        const x = q * q * x0 + 2 * q * p * cx + p * p * x1, y = q * q * y0 + 2 * q * p * cy + p * p * y1;
+        const p = (this.phase * 2 + 1 - lag) % 1, [x, y] = (level ? sweeping : along)(x0, y0, x1, y1, p);
         out.push(div().absolute().left(x - size / 2).top(y - size / 2).size(size).rounded_full()
-          .bg(lag % 0.5 === 0 ? "#ffffff" : to).opacity(share * Math.sin(Math.PI * p) * (lit ? 1 : 0.2)));
+          .bg(lag % 0.5 === 0 ? "#ffffff" : link.color).opacity(share * Math.sin(Math.PI * p) * (lit ? 1 : 0.2)));
       }
     }
     return out;
@@ -207,47 +252,56 @@ export class Graph {
       }
       this.gridPath = path.build();
     }
-    return globalThis.window.paint_path(this.gridPath, alpha(t.foreground, 0.075)).absolute().top(0).left(0).size_full();
+    return globalThis.window.paint_path(this.gridPath, alpha(t.foreground, 0.06)).absolute().top(0).left(0).size_full();
   }
 
+  // A soft light behind a node: one picture, tinted.
+  halo(x, y, size, color, share, period) {
+    return svg("mods/gx7-overview/halo.svg").absolute().left(x - size / 2).top(y - size / 2).size(size).text_color(color)
+      .when(!period, (el) => el.opacity(share)).when(Boolean(period), (el) => el.loop("opacity", { from: share * 0.35, to: share, period }));
+  }
+
+  // Everything about a node shrinks and grows with the view, its label too:
+  // that is what keeps apart on the page what is apart in the plan.
   node(t, node, near, hooks) {
-    const [x, y] = this.place(node);
-    const zoom = clamp(this.view.zoom, 0.6, 1.35);
+    const [x, y] = this.spot(node.x, node.y);
+    const z = this.view.zoom, { kind } = node;
     const on = this.hovered === node.id;
-    const size = Math.round(SIZE[node.kind] * zoom);
+    const size = Math.max(6, SIZE[kind] * z);
     const lit = !near || near.has(node.id);
-    const status = node.session?.status;
-    const signal = node.kind === "session" ? { working: t.working, blocked: t.blocked, done: t.done }[status] : node.live ? t.working : null;
-    const wide = node.kind === "sub" || node.kind === "more" ? 128 : 170;
-    const sub = node.kind === "sub";
-    const face = node.kind === "project" ? projectMark(node.project, size, "mods/gx7-overview/house.svg")
-      : node.kind === "session" ? glyph(node.session, size)
-      : div().size(size).rounded_full().flex().items_center().justify_center().bg(node.live ? node.color : t.background.slice(0, 7))
-        .border_1().border_color(alpha(node.color, node.live ? 1 : 0.6))
-        .child(node.kind === "more" ? div().text_size(Math.max(8, Math.round(9.5 * zoom))).text_color(t.muted).child(`+${node.count}`)
-          : svg(`mods/gx7-overview/${node.sub.state === "finished" ? "check" : "robot"}.svg`).size(Math.round(size * 0.56)).text_color(node.live ? "#ffffff" : node.color));
-    const round = sub || node.kind === "more" ? 999 : Math.round(size * 0.28);
-    // Rings of light, fainter outwards.
-    const glow = (node.kind === "project" ? [44, 37, 30, 24, 18, 12, 6] : node.live || on || status === "blocked" ? [26, 21, 16, 11, 6] : [10, 6, 3]).map((r) => {
-      const reach = Math.round(r * zoom);
-      return div().absolute().left(-reach).top(-reach).size(size + reach * 2).rounded(round === 999 ? 999 : round + reach)
-        .bg(alpha(status === "blocked" ? t.blocked : node.color, 0.032 + (on ? 0.02 : 0)))
-        .when(Boolean(node.live) || status === "blocked", (el) => el.loop("opacity", { from: 0.35, to: 1, period: status === "blocked" ? 900 : 1900 }));
-    });
-    const words = !sub || on || this.view.zoom > 0.62;
-    const second = node.kind === "session" ? node.session.doing : sub ? (node.live ? node.sub.tool ?? "running" : null) : null;
-    return div().absolute().left(Math.round(x - wide / 2)).top(Math.round(y - size / 2)).w(wide).flex().flex_col().items_center()
-      .opacity(lit ? (node.faded && !on ? 0.8 : 1) : 0.22)
-      .child(div().id(`gn-${node.id}`).relative().size(size).flex_none().cursor_pointer()
-        .on_hover((over, cx) => hooks.hover(over ? node.id : null, node.id, cx))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); hooks.grab(node.id, e, cx); })
-        .children(glow)
-        .child(div().absolute().left(0).top(0).child(face))
-        .when(Boolean(signal) && !sub, (el) => el.child(div().absolute().right(-3).bottom(-3).size(13).rounded_full().bg(t.background.slice(0, 7)).flex().items_center().justify_center()
-          .child(div().size(8).rounded_full().bg(signal).when(status === "working", (dot) => dot.loop("opacity", { from: 0.35, to: 1, period: 1300 }))))))
-      .when(words, (el) => el.child(div().mt(7).max_w(wide).truncate().text_center().px(4).rounded(4).bg(alpha(t.background, 0.55)).text_size(node.kind === "project" ? 13 : sub ? 10.5 : 12)
-          .text_color(on || node.live || node.kind === "project" ? t.foreground : t.muted).when(node.kind === "project", (label) => label.font_medium()).child(node.label))
-        .when(Boolean(second), (box) => box.child(div().max_w(wide).truncate().text_center().text_size(10).text_color(node.kind === "session" ? tone(t, status) : t.working).child(second))));
+    const status = kind === "session" ? node.session.status : null;
+    const signal = { working: t.working, blocked: t.blocked, done: t.done }[status];
+    const button = (el) => el.id(`gn-${node.id}`).absolute().left(x - size / 2).top(y - size / 2).size(size).cursor_pointer().opacity(lit ? 1 : 0.22)
+      .on_hover((over, cx) => hooks.hover(over ? node.id : null, node.id, cx))
+      .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); hooks.grab(node.id, e, cx); });
+    if (kind === "moon" || kind === "more") {
+      const over = kind === "moon" && node.sub.state === "finished";
+      return [button(div()).tooltip(kind === "more" ? `${node.count} earlier subagents` : node.label).rounded_full().flex().items_center().justify_center()
+        .bg(on ? node.color : t.background.slice(0, 7)).border_1().border_color(alpha(node.color, on || near ? 1 : 0.6))
+        .when(z > 0.45, (el) => el.child(kind === "more" ? div().text_size(clamp(8.5 * z, 7, 13)).text_color(t.muted).child(`+${node.count}`)
+          : svg(`mods/gx7-overview/${over ? "check" : "robot"}.svg`).size(size * 0.58).text_color(on ? "#ffffff" : node.color)))];
+    }
+    const sub = kind === "sub";
+    const face = kind === "project" ? projectMark(node.project, Math.round(size), "mods/gx7-overview/house.svg")
+      : kind === "session" ? glyph(node.session, Math.round(size))
+      : div().size(size).rounded_full().flex().items_center().justify_center().bg(node.color).child(svg("mods/gx7-overview/robot.svg").size(size * 0.58).text_color("#ffffff"));
+    const waiting = status === "blocked";
+    const glow = this.halo(x, y, size * (kind === "project" ? 2.5 : 2.6), waiting ? t.blocked : node.color,
+      (lit ? 1 : 0.2) * (kind === "project" ? 0.45 : waiting || node.live ? 0.75 : on ? 0.6 : 0.32), waiting ? 900 : node.live ? 1900 : 0);
+    const out = [glow, button(div()).child(face)
+      .when(Boolean(signal), (el) => el.child(div().absolute().right(-3 * z).bottom(-3 * z).size(13 * z).rounded_full().bg(t.background.slice(0, 7)).flex().items_center().justify_center()
+        .child(div().size(8 * z).rounded_full().bg(signal).when(status === "working", (dot) => dot.loop("opacity", { from: 0.35, to: 1, period: 1300 })))))];
+    if (kind === "project" || z < 0.34) return out;
+    // The label, on the side away from the project's mark.
+    const wide = (sub ? SUBLABEL : LABEL) * 2 * z;
+    const second = z < 0.7 ? null : sub ? node.sub.tool ?? "running" : node.session.doing;
+    const first = 19 * Math.max(z, 0.75), next = 15 * z;
+    const high = first + (second ? next : 0);
+    const top = node.flip === -1 ? y - 27 * z - high : y + (sub ? 16 : 27) * z;
+    out.push(div().absolute().left(x - wide / 2).top(top).w(wide).h(high).flex().flex_col().items_center().opacity(lit ? 1 : 0.22)
+      .child(div().max_w(wide).h(first).truncate().text_center().text_size(clamp((sub ? 11 : 12) * z, 9, 18)).text_color(on || node.live ? t.foreground : t.muted).child(node.label))
+      .when(Boolean(second), (el) => el.child(div().max_w(wide).h(next).truncate().text_center().text_size(clamp(10 * z, 7.5, 15)).text_color(sub ? t.working : tone(t, status)).child(second))));
+    return out;
   }
 
   // What there is to know about the hovered node.
@@ -258,14 +312,22 @@ export class Graph {
       .child(div().w(54).flex_none().text_color(t.dim).child(name)).child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(value))] : [];
     const { sub, session, project } = node;
     const kids = this.links.filter((link) => link.from === node.id).length;
+    // A session's latest subagents by name: its moons have none.
+    const latest = node.kind === "session" ? node.own.slice(0, 5) : [];
     const time = (from, to) => { const s = Math.max(0, Math.round((to - from) / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
     const rows = sub ? [...line("State", sub.state === "running" ? `running for ${time(sub.since, Date.now())}` : `${sub.state} · ${ago(sub.at)}`), ...line("Took", sub.state === "running" ? null : time(sub.since, sub.at)),
         ...line("Doing", sub.tool), ...line("Type", sub.type), ...line("Model", sub.model), ...line("From", session.name)]
-      : session ? [...line("State", session.doing), ...line("Since", ago(session.since)), ...line("Agent", session.program?.name), ...line("Project", session.project.name), ...line("Sent out", kids ? `${kids} subagent${kids > 1 ? "s" : ""}` : null)]
+      : session ? [...line("State", session.doing), ...line("Since", ago(session.since)), ...line("Agent", session.program?.name), ...line("Project", session.project.name), ...line("Sent out", node.own.length ? `${node.own.length} subagent${node.own.length > 1 ? "s" : ""}` : null)]
       : [...line("Sessions", String(kids))];
-    return v_flex().absolute().left(20).bottom(20).w(300).p(13).gap(5).rounded(10).bg(alpha(t.background, 0.94)).border_1().border_color(alpha(node.color, 0.55)).shadow_lg()
+    // On the other side of the page from the node, so as not to cover it.
+    const right = this.spot(node.x, node.y)[0] < this.box.width / 2;
+    return v_flex().absolute().when(right, (el) => el.right(20)).when(!right, (el) => el.left(20)).bottom(right && this.free ? 56 : 20).w(300).p(13).gap(5).rounded(10).bg(alpha(t.background, 0.94)).border_1().border_color(alpha(node.color, 0.55)).shadow_lg()
       .child(div().pb(3).text_size(13).font_medium().text_color(t.foreground).child(sub?.name ?? session?.name ?? project.name))
-      .children(rows);
+      .children(rows)
+      .when(latest.length > 0, (el) => el.child(v_flex().mt(4).pt(7).gap(4).border_t(1).border_color(t.border).children(latest.map((one) => h_flex().gap(7).items_center().text_size(11)
+        .child(svg(`mods/gx7-overview/${one.state === "finished" ? "check" : "robot"}.svg`).size(11).flex_none().text_color(one.state === "running" ? t.working : t.dim))
+        .child(div().flex_1().min_w(0).truncate().text_color(one.state === "running" ? t.foreground : t.muted).child(one.name))
+        .child(div().flex_none().text_color(t.dim).child(one.state === "running" ? "now" : ago(one.at)))))));
   }
 
   act(id) {
@@ -294,15 +356,18 @@ export class Graph {
       cx.notify();
     };
     const card = this.card(t);
+    const nodes = [...this.nodes.values()];
     return div().id("graph").relative().size_full().overflow_hidden()
       .on_size_change((size, cx) => {
         if (this.box.width === size.width && this.box.height === size.height) return;
         this.box = { width: size.width, height: size.height };
+        if (this.projects) this.plan();
         if (!this.free) this.fit(1);
+        wake(cx);
         cx.notify();
       })
       .on_mouse_down("left", (e, cx) => {
-        if (e.click_count === 2) { this.free = false; this.fit(1); cx.notify(); return; }
+        if (e.click_count === 2) { this.tidy(); wake(cx); cx.notify(); return; }
         hooks.grab("background", e, cx);
       })
       .on_mouse_move((e, cx) => {
@@ -314,10 +379,13 @@ export class Graph {
         held.moved = true;
         held.x = e.position.x; held.y = e.position.y;
         this.free = true;
-        const node = this.nodes.get(held.id);
+        // A moon or a subagent takes its session along.
+        let node = this.nodes.get(held.id);
+        while (node && node.kind !== "session" && node.kind !== "project") node = this.nodes.get(node.parent);
         if (node) {
-          node.x += dx / this.view.zoom; node.y += dy / this.view.zoom;
-          this.heat = Math.max(this.heat, 0.35);
+          const [x, y] = this.moved.get(node.id) ?? [0, 0];
+          this.moved.set(node.id, [x + dx / this.view.zoom, y + dy / this.view.zoom]);
+          this.plan();
           wake(cx);
         } else {
           this.view.x += dx; this.view.y += dy;
@@ -326,20 +394,21 @@ export class Graph {
       })
       .on_mouse_up("left", (_e, cx) => drop(cx))
       .on_scroll_wheel((e, cx) => {
-        const zoom = clamp(this.view.zoom * Math.exp(e.delta.y * 0.0022), 0.3, 2.2), by = zoom / this.view.zoom;
+        const zoom = clamp(this.view.zoom * Math.exp(e.delta.y * 0.0022), 0.25, 2.2), by = zoom / this.view.zoom;
         const px = (e.local_position?.x ?? this.box.width / 2) - this.box.width / 2, py = (e.local_position?.y ?? this.box.height / 2) - this.box.height / 2;
         this.view = { zoom, x: px - (px - this.view.x) * by, y: py - (py - this.view.y) * by };
         this.free = true;
         cx.notify();
       })
       .child(this.grid(t))
+      .children(this.islands.flatMap((one) => this.ground(t, one, near)))
       .children(this.links.flatMap((link) => this.wire(t, link, near)))
-      .children([...this.nodes.values()].map((node) => this.node(t, node, near, hooks)))
+      .children(nodes.flatMap((node) => this.node(t, node, near, hooks)))
       .when(Boolean(card), (el) => el.child(card))
       .when(this.free, (el) => el.child(h_flex().id("graph-fit").absolute().right(20).bottom(20).h(26).px(10).items_center().rounded(7).bg(t.background.slice(0, 7))
         .border_1().border_color(t.border).text_size(11.5).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip("Show everything (double-click the background)")
+        .tooltip("Everything back in place and in view (double-click the background)")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { this.free = false; this.fit(1); cx.notify(); }).child("Fit")));
+        .on_click((_e, cx) => { this.tidy(); wake(cx); cx.notify(); }).child("Fit")));
   }
 }

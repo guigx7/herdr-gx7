@@ -18,7 +18,7 @@ Um layout para o [Herdr](https://herdr.dev) feito para quem trabalha com **vári
 - **Sons por projeto**: "terminou" e "preciso de você", em seis timbres; cada projeto ganha um, e dá para trocar ou calar no botão direito.
 - **Monaspace Neon** no terminal *(Darkblood)*, incluída.
 - **Tela inicial viva** (⌘⇧H): saudação, hora, um cartão por projeto com o que cada agente fez por último, e a caixa para começar uma sessão.
-- **Agentes** (⌘⇧O): um grafo vivo com projetos, sessões e os subagentes que cada uma chamou, com luz correndo nas linhas de quem trabalha. Passe o mouse para os detalhes, clique para ir, arraste, use a roda para o zoom. Em "Cards", o fim do que cada terminal mostra.
+- **Agentes** (⌘⇧O): um mapa vivo em que nada se sobrepõe. Cada projeto é uma ilha na sua cor, com as sessões em volta; os subagentes rodando ficam ao lado, com nome e ferramenta, e os terminados viram luas em órbita da sessão. Passe o mouse para os detalhes, clique para ir, arraste, use a roda para o zoom e "Fit" para arrumar tudo de novo. Em "Cards", o fim do que cada terminal mostra.
 - **Projeto › sessão** no topo, alinhado com o terminal; clique no nome da sessão para renomear.
 - **Abrir projeto** (o `+` de Projects): busca nas pastas em que você já trabalhou, vindas do Claude Code e do Zed, e um botão para escolher no Finder.
 - **Arquivo ao lado da sessão**: ⌘-clique em Files (ou o botão no topo do arquivo) abre o arquivo num painel com abas, que se atualiza quando o agente edita; Markdown aparece formatado.
