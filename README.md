@@ -23,7 +23,7 @@ Um layout para o [Herdr](https://herdr.dev) feito para quem trabalha com **vári
 - **Abrir projeto** (o `+` de Projects): busca nas pastas em que você já trabalhou, vindas do Claude Code e do Zed, e um botão para escolher no Finder.
 - **Arquivo ao lado da sessão**: ⌘-clique em Files (ou o botão no topo do arquivo) abre o arquivo num painel com abas, que se atualiza quando o agente edita; Markdown aparece formatado.
 - **PRs e CI**: o cartão do projeto mostra os PRs abertos e o estado dos checks do branch; clique abre no GitHub.
-- **PR da sessão**: uma linha embaixo do estado, com o PR em que a sessão do Claude Code trabalha: vermelho com mudanças pedidas, amarelo esperando review, verde aprovado e roxo mergeado (cinza quando você volta a escrever na sessão depois do merge). Com vários PRs, os abertos vêm na frente e os outros viram contadores coloridos; clique abre no GitHub.
+- **PR da sessão**: uma linha embaixo do estado, com o PR em que a sessão do Claude Code trabalha: vermelho com mudanças pedidas, laranja esperando review, verde aprovado e roxo mergeado (cinza quando você volta a escrever na sessão depois do merge). Com vários PRs, os abertos vêm na frente e os outros viram contadores coloridos; clique abre no GitHub.
 - **Arrastar projetos**: o cartão acompanha o mouse e os outros abrem espaço; a lista rola nas bordas, as worktrees vão junto, e soltar longe da barra cancela.
 - **Apelido, cor e ícone por projeto**: botão direito no projeto.
 - **Files** com os ícones do Material Icon Theme e busca, e **Changes** com os mesmos ícones.

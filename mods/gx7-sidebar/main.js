@@ -17,7 +17,7 @@ import { ClaudeSync, CLAUDE_COLORS, claudeColor, isClaude } from "./claude.js";
 // Where a session's pull request stands: its words and colour.
 const REVIEW = {
   changes: ["Changes requested", (t) => t.blocked],
-  waiting: ["Awaiting review", (t) => t.working],
+  waiting: ["Awaiting review", () => "#ff9f43"],
   approved: ["Approved", (t) => t.done],
   merged: ["Merged", () => "#a371f7"],
   draft: ["Draft", (t) => t.dim],
