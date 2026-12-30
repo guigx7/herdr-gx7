@@ -1,19 +1,43 @@
-// The pull requests, in any repo, that ask for the person's review: asked of
-// GitHub through their own `gh`, for the button's count and the page behind it.
+// The pull requests, in any repo, that ask for the person's review, and the
+// person's own open ones: asked of GitHub through their own `gh`, for the
+// button's count and the page behind it.
 
 import { exec, setShared, shared, window } from "herdr";
 import { checks } from "./pulls.js";
+import { verdict } from "./session-prs.js";
 
 const EVERY = 120000;
-const QUERY = `query { search(query: "is:pr is:open archived:false review-requested:@me sort:updated-desc", type: ISSUE, first: 100) { issueCount nodes { ... on PullRequest {
-  number title url isDraft baseRefName headRefName updatedAt additions deletions author { login } repository { nameWithOwner } viewerLatestReview { state }
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }`;
+const SOON = 15000; // GitHub works out conflicts only when asked, and answers later
+const COMMON = `number title url isDraft baseRefName headRefName updatedAt additions deletions author { login } repository { nameWithOwner }
+  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`;
+const QUERY = `query {
+  viewer { login }
+  waiting: search(query: "is:pr is:open archived:false review-requested:@me sort:updated-desc", type: ISSUE, first: 100) { issueCount nodes { ... on PullRequest { ${COMMON} viewerLatestReview { state } } } }
+  mine: search(query: "is:pr is:open archived:false author:@me sort:updated-desc", type: ISSUE, first: 50) { issueCount nodes { ... on PullRequest { ${COMMON}
+    headRefOid mergeable mergeStateStatus reviewDecision reviewThreads(first: 100) { nodes { isResolved } }
+    latestOpinionatedReviews(first: 20) { nodes { state author { __typename login } } } latestReviews(first: 20) { nodes { author { __typename login } } }
+    reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
+    repo: repository { viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed } } } } }`;
+
+const basic = (pr) => ({ number: pr.number, title: pr.title, url: pr.url, repo: pr.repository.nameWithOwner, base: pr.baseRefName, head: pr.headRefName,
+  author: pr.author?.login ?? "ghost", draft: pr.isDraft, add: pr.additions, del: pr.deletions, at: Date.parse(pr.updatedAt),
+  checks: checks([pr.commits.nodes[0]?.commit.statusCheckRollup].filter(Boolean)) });
+
+function own(pr, me) {
+  const asked = pr.reviewRequests.nodes.map((one) => one.requestedReviewer).filter(Boolean);
+  const people = [...pr.latestOpinionatedReviews.nodes, ...pr.latestReviews.nodes].map((one) => one.author).filter((who) => who?.__typename === "User" && who.login !== me);
+  return { ...basic(pr), oid: pr.headRefOid, conflict: pr.mergeable === "CONFLICTING", unsure: pr.mergeable === "UNKNOWN", gate: pr.mergeStateStatus,
+    state: verdict({ state: "OPEN", isDraft: pr.isDraft, reviewDecision: pr.reviewDecision, latestReviews: pr.latestOpinionatedReviews.nodes, reviewRequests: asked }),
+    threads: pr.reviewThreads.nodes.filter((thread) => !thread.isResolved).length,
+    asked: asked.map((one) => one.login ?? one.slug), reviewers: [...new Set([...people, ...asked].map((one) => one.login).filter(Boolean))],
+    may: ["WRITE", "MAINTAIN", "ADMIN"].includes(pr.repo.viewerPermission),
+    how: pr.repo.mergeCommitAllowed ? "merge" : pr.repo.squashMergeAllowed ? "squash" : "rebase" };
+}
 
 export function readReviews(text) {
-  const { issueCount, nodes } = JSON.parse(text).data.search;
-  return { total: issueCount, list: nodes.filter((pr) => pr?.url).map((pr) => ({ number: pr.number, title: pr.title, url: pr.url, repo: pr.repository.nameWithOwner,
-    base: pr.baseRefName, head: pr.headRefName, author: pr.author?.login ?? "ghost", draft: pr.isDraft, again: Boolean(pr.viewerLatestReview),
-    add: pr.additions, del: pr.deletions, at: Date.parse(pr.updatedAt), checks: checks([pr.commits.nodes[0]?.commit.statusCheckRollup].filter(Boolean)) })) };
+  const { viewer, waiting, mine } = JSON.parse(text).data;
+  return { total: waiting.issueCount, list: waiting.nodes.filter((pr) => pr?.url).map((pr) => ({ ...basic(pr), again: Boolean(pr.viewerLatestReview) })),
+    mineTotal: mine.issueCount, mine: mine.nodes.filter((pr) => pr?.url).map((pr) => own(pr, viewer.login)) };
 }
 
 export class Reviews {
@@ -21,18 +45,22 @@ export class Reviews {
   look(cx) {
     if (this.busy || window()?.visible === false) return;
     const asked = shared("gx7.reviews.ask") ?? 0;
-    if (Date.now() - (this.at ?? 0) < EVERY && asked <= this.at) return;
+    if (Date.now() - (this.at ?? 0) < (this.wait ?? EVERY) && asked <= this.at) return;
     this.busy = true;
     this.at = Date.now();
     cx.spawn(async () => {
       try {
         const r = await exec("gh", ["api", "graphql", "-f", `query=${QUERY}`], { timeout: 25000 });
         if (r.code !== 0) throw new Error(r.stderr);
-        setShared("gx7.reviews", { ...readReviews(r.stdout), at: Date.now(), failed: false });
+        const read = readReviews(r.stdout);
+        // Once sooner, not for as long as GitHub stays unsure.
+        this.wait = this.wait !== SOON && read.mine.some((pr) => pr.unsure) ? SOON : EVERY;
+        setShared("gx7.reviews", { ...read, at: Date.now(), failed: false });
       } catch {
         // The last list stays; the page says so only when there is none.
+        this.wait = EVERY;
         const last = shared("gx7.reviews");
-        setShared("gx7.reviews", last?.list?.length ? last : { list: [], total: 0, at: Date.now(), failed: true });
+        setShared("gx7.reviews", last?.at && !last.failed ? last : { list: [], total: 0, mine: [], mineTotal: 0, at: Date.now(), failed: true });
       } finally {
         this.busy = false;
       }

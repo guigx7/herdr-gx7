@@ -4,14 +4,14 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { setShared, shared, theme } from "herdr";
 
-export const FILTERS = "gx7.reviews.filters"; // facet -> chosen values
+export const FILTERS = { waiting: "gx7.reviews.filters", mine: "gx7.reviews.filters.mine" }; // facet -> chosen values
 export const menuHeight = (options) => Math.min(360, options.length * 32 + 12 + 39);
 
-export function menu({ facet, options }) {
+export function menu({ tab, facet, options }) {
   const t = theme();
-  const on = shared(FILTERS) ?? {};
+  const on = shared(FILTERS[tab]) ?? {};
   const chosen = on[facet] ?? [];
-  const set = (values) => setShared(FILTERS, { ...on, [facet]: values });
+  const set = (values) => setShared(FILTERS[tab], { ...on, [facet]: values });
   const row = (id, text, count, ticked, act) => h_flex().id(id).h(32).flex_none().px(9).gap(9).items_center().rounded(7).cursor_pointer()
     .text_size(12.5).text_color(ticked ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(act)
     .child(div().size(13).flex_none().when(ticked, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(13).text_color(t.accent))))
