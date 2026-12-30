@@ -1,0 +1,1 @@
+{ "name": "pr-review-placar", "version": "0.1.0", "description": "Placar fixo acima do prompt com os PRs da rodada do /pr-review, o estado e a etapa de cada um", "types": "./types/index.d.ts" }

@@ -13,6 +13,7 @@ HOME = pathlib.Path(os.environ.get("HERDR_APP_HOME", "~/.config/herdr-app")).exp
 REPO = pathlib.Path(__file__).resolve().parent.parent
 SKIP = shutil.ignore_patterns("gpui-kit.d.ts", "jsconfig.json", "__pycache__", ".DS_Store")
 LAYOUTS = ["gx7", "gx7-darkblood"]
+CLAUDE = pathlib.Path("~/.claude/mods-pessoais").expanduser()  # the Claude Code mods
 
 
 def neutral(node):
@@ -52,6 +53,12 @@ def main():
         shutil.copy(HOME / "themes" / f"{name}.json", REPO / "themes")
         ours[f"layout:{name}"] = keys[f"layout:{name}"]
     (REPO / "keys.json").write_text(json.dumps(ours, indent=2, ensure_ascii=False) + "\n")
+
+    if CLAUDE.is_dir():
+        shutil.rmtree(REPO / "claude", ignore_errors=True)
+        # "types" under .claude-plugin is written by Claude Code on each machine.
+        made = lambda folder, names: [n for n in names if n == ".DS_Store" or (n == "types" and folder.endswith(".claude-plugin"))]
+        shutil.copytree(CLAUDE, REPO / "claude", ignore=made)
 
     private = REPO / "scripts" / "private.txt"
     words = [w.strip().lower() for w in private.read_text().splitlines() if w.strip()] if private.exists() else []
