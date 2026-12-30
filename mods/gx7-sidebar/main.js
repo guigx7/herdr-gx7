@@ -10,6 +10,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, agents, panes, machines, run, openOverlay, theme, layout, window, home, props, shared, setShared, nextCommand, updates, settings, exec, checking, setAgentOrder, appHome, terminals } from "herdr";
 import { Pulls } from "./pulls.js";
+import { Reviews } from "./reviews.js";
 import { SessionPrs, ORDER } from "./session-prs.js";
 import { GAP, SLOT, tops, slotAt, moves } from "./drag.js";
 import { crab, BEATS } from "./crab.js";
@@ -66,6 +67,13 @@ function showAgents() {
   if (!stack()?.children?.some((child) => child.id === "overview")) openOverlay({ mod: "agents", kind: "dialog", width: 420, height: 560 });
   else run("layout.select", { stack: "main-stack", child: stack().active === "overview" ? "work" : "overview" });
 }
+
+// The pull requests waiting for the person's review.
+function showReviews() {
+  if (!stack()?.children?.some((child) => child.id === "reviews")) openOverlay({ mod: "gx7-reviews", kind: "dialog", width: 900, height: 640 });
+  else run("layout.select", { stack: "main-stack", child: stack().active === "reviews" ? "work" : "reviews" });
+}
+const showMore = () => run("mod.open", { name: "gx7-more" });
 
 function ago(ms) {
   if (!ms) return "";
@@ -197,6 +205,11 @@ export default class GX7Sidebar extends View {
       if (!checking()) this.followClaude(cx);
       cx.timer.every(60000, (cx) => { if (!rail()) cx.notify(); });
     }
+    if (part === "nav" && !checking()) {
+      const reviews = new Reviews();
+      reviews.look(cx);
+      cx.timer.every(2000, (cx) => reviews.look(cx));
+    }
     // The status bar forwards toggle requests to the head while it is visible.
     if (part === "head") {
       cx.spawn(async (cx) => {
@@ -290,6 +303,7 @@ export default class GX7Sidebar extends View {
         .on_click(toggleRail)
         .child(svg(I("panel-right")).size(16)))
       .child(div().flex_1())
+      .child(icon("gx7-more", I("layers"), showMore, "More"))
       .child(icon("gx7-prev", I("chevron-left"), () => run("space.prev"), "Previous project"))
       .child(icon("gx7-next", I("chevron-right"), () => run("space.next"), "Next project"))
       .when(alone, (el) => el.child(icon("gx7-settings", I("settings"), () => run("app.settings"), updates()?.app?.ready ? "Settings: an update is ready" : "Settings")
@@ -367,7 +381,7 @@ export default class GX7Sidebar extends View {
 
   // One row of icons, or a column of them on the rail.
   fitNav(compact) {
-    const px = compact ? (find(layout(), "sidebar-footer") ? 156 : 186) : 46;
+    const px = compact ? (find(layout(), "sidebar-footer") ? 186 : 216) : 46;
     const now = find(layout(), "sidebar-nav")?.size?.px;
     if (checking() || now === undefined || now === px || this.navPx === px) return;
     this.navPx = px;
@@ -381,7 +395,8 @@ export default class GX7Sidebar extends View {
     const needing = list.filter((a) => a.status === "blocked" || a.status === "done").length;
     const working = list.filter((a) => a.status === "working").length;
     const search = () => run("mod.open", { name: "picker" });
-    const more = () => run("mod.open", { name: "gx7-more" });
+    const reviews = shared("gx7.reviews")?.total ?? 0;
+    const waiting = reviews ? `${reviews} pull request${reviews === 1 ? "" : "s"} to review` : "Pull requests to review";
     if (compact) {
       const cell = (id, name, action, tip, tone) => div()
         .id(id)
@@ -401,9 +416,10 @@ export default class GX7Sidebar extends View {
       return v_flex().size_full().items_center().pt(2).gap(2)
         .child(cell("gx7-home", this.m("house"), showHome, "Home", atHome ? t.foreground : undefined))
         .child(cell("gx7-new", I("plus"), startSession, "New session"))
-        .child(cell("gx7-agents", this.m("robot"), showAgents, needing ? `${needing} need attention` : "Agents", needing ? t.accent : working ? t.working : undefined))
         .child(cell("gx7-search", I("search"), search, "Search"))
-        .child(cell("gx7-more", I("layers"), more, "More"))
+        .child(cell("gx7-reviews", this.m("pull"), showReviews, waiting, stack()?.active === "reviews" ? t.foreground : reviews ? "#ff9f43" : undefined))
+        .child(cell("gx7-agents", this.m("robot"), showAgents, needing ? `${needing} need attention` : "Agents", needing ? t.accent : working ? t.working : undefined))
+        .child(cell("gx7-more", I("layers"), showMore, "More"))
         .when(!find(layout(), "sidebar-footer"), (el) => el.child(cell("gx7-settings", I("settings"), () => run("app.settings"), "Settings")));
     }
     const cell = (id, icon, label, action, { on = false, count = 0, busy = false } = {}) => div()
@@ -426,17 +442,17 @@ export default class GX7Sidebar extends View {
       .child(svg(icon).size(16))
       .when(count > 0, (el) => el.child(div().absolute().top(-4).right(-3).min_w(15).h(15).px(4).rounded_full()
         .bg(t.accent).flex().items_center().justify_center()
-        .text_size(9.5).font_bold().text_color("#ffffff").child(String(count))))
+        .text_size(9.5).line_height("15px").font_bold().text_color("#ffffff").child(String(count))))
       .when(!count && busy, (el) => el.child(div().absolute().top(5).right(5).size(6).rounded_full().bg(t.working)
         .loop("opacity", { from: 0.35, to: 1, period: 1300 })));
     return h_flex().size_full().gap(6).px(4).items_center()
       .child(cell("gx7-home", this.m("house"), "Home", showHome, { on: atHome }))
       .child(cell("gx7-new", I("plus"), "New session", startSession))
+      .child(cell("gx7-search", I("search"), "Search tabs, projects and agents", search))
+      .child(cell("gx7-reviews", this.m("pull"), waiting, showReviews, { on: stack()?.active === "reviews", count: reviews }))
       .child(cell("gx7-agents", this.m("robot"),
         needing ? `Agents: ${needing} need you` : working ? `Agents: ${working} working` : "Agents",
-        showAgents, { on: stack()?.active === "overview", count: needing, busy: working > 0 }))
-      .child(cell("gx7-search", I("search"), "Search tabs, projects and agents", search))
-      .child(cell("gx7-more", I("layers"), "More", more));
+        showAgents, { on: stack()?.active === "overview", count: needing, busy: working > 0 }));
   }
 
 

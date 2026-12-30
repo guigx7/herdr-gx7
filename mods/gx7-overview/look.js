@@ -1,5 +1,5 @@
 // How GX7 names and draws a session and its project. A mod can't import from
-// another, so gx7-home and gx7-overview each hold this same file.
+// another, so gx7-home, gx7-overview and gx7-reviews each hold this same file.
 
 import { div, svg, image } from "gpui-kit";
 import { agents, home, panes, run, shared, spaces, terminals, theme } from "herdr";

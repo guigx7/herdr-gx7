@@ -123,6 +123,15 @@
                       },
                       "background": "background",
                       "radius": 10
+                    },
+                    {
+                      "id": "reviews",
+                      "type": "block",
+                      "content": {
+                        "mod": "gx7-reviews"
+                      },
+                      "background": "background",
+                      "radius": 10
                     }
                   ],
                   "active": "work",

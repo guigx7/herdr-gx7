@@ -10,7 +10,7 @@ const LATER = 600000; // no gh, not signed in, or not a GitHub repo
 const failed = new Set(["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
 
 // "ok", "bad", "wait" or null when the pull request has no checks.
-function checks(rollup) {
+export function checks(rollup) {
   if (!rollup?.length) return null;
   if (rollup.some((c) => failed.has(c.conclusion || c.state))) return "bad";
   return rollup.some((c) => (c.status && c.status !== "COMPLETED") || c.state === "PENDING" || c.state === "EXPECTED") ? "wait" : "ok";

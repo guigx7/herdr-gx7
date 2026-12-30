@@ -107,6 +107,14 @@
                     "image": "mods/gx7-home/halftone-darkblood.png",
                     "fit": "cover"
                   }
+                },
+                {
+                  "id": "reviews",
+                  "type": "block",
+                  "content": {
+                    "mod": "gx7-reviews"
+                  },
+                  "background": "background"
                 }
               ],
               "active": "work",
