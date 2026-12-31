@@ -2,16 +2,18 @@
 // take the whole project, and a Claude Code session starts there running
 // /pr-review on them; a project that isn't in the sidebar yet is opened first.
 // A second tab holds the person's own pull requests: merge the approved ones, or
-// start a session that fixes what is wrong. The lists come from the sidebar,
+// start a session that fixes what is wrong. The eye opens one here, with its
+// conversation, checks and diff (pull.js). The lists come from the sidebar,
 // which asks GitHub for them.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { checking, exec, knownAgents, notify, openOverlay, pickFolder, props, run, setShared, shared, theme } from "herdr";
+import { checking, exec, knownAgents, notify, openOverlay, pickFolder, props, run, setShared, shared, theme, window } from "herdr";
 import { ago, projectMark } from "./look.js";
 import { CHOSEN, findRepos } from "./repos.js";
 import { FILTERS, menu, menuHeight } from "./menu.js";
 import { STATES, canMerge, fixTask, problems } from "./mine.js";
+import { PullPage } from "./pull.js";
 import { FACETS, byRepo, choices, filtered, task, title } from "./pick.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -29,12 +31,13 @@ export default class GX7Reviews extends View {
     this.merging = new Set();
     this.merged = new Set(); // GitHub's search takes a while to let go of them
     this.picked = new Set();
+    this.pull = null; // the pull request open in the page
     this.repos = null;
     this.search = InputState.new({ placeholder: "Filter by title, number, branch…" });
     this.search.on("change", (_e, cx) => cx.notify());
     if (checking()) return;
     this.locate(cx);
-    cx.timer.every(60000, (cx) => cx.notify()); // the times on screen
+    cx.timer.every(60000, (cx) => { if (window()?.visible !== false) this.pull?.load(cx); cx.notify(); }); // and the times on screen
   }
 
   locate(cx) {
@@ -160,6 +163,22 @@ export default class GX7Reviews extends View {
       .when(Boolean(color), (el) => el.child(icon ? svg(I(icon)).size(14).text_color(color) : div().size(8).rounded_full().bg(color)));
   }
 
+  look(pr, cx) {
+    this.sure = null;
+    this.pull = new PullPage(pr);
+    this.pull.load(cx);
+    cx.notify();
+  }
+
+  // The open one, with the buttons its row has.
+  single(t, all) {
+    const own = (all.mine ?? []).find((pr) => pr.url === this.pull.url && !this.merged.has(pr.url));
+    const asked = (all.list ?? []).find((pr) => pr.url === this.pull.url);
+    const place = this.place(this.pull.repo);
+    return this.pull.draw(t, (cx) => { this.pull = null; this.sure = null; cx.notify(); }, own ? this.acts(t, own, place)
+      : asked && place?.ready ? [this.button(t, "pull-review", "Review", (cx) => this.review(asked.repo, [asked], cx), { solid: true, tip: `Start a session on #${asked.number}` })] : []);
+  }
+
   // Merge and fix, for the person's own.
   acts(t, pr, place) {
     if (this.merging.has(pr.url)) return [div().flex_none().text_size(11.5).text_color(t.dim).child("Merging…")];
@@ -204,6 +223,9 @@ export default class GX7Reviews extends View {
       .child(h_flex().w(96).flex_none().gap(6).justify_end().child(mono(`+${pr.add}`, t.done)).child(mono(`−${pr.del}`, t.blocked)))
       .child(this.checks(t, pr))
       .child(div().w(30).flex_none().flex().justify_end().child(mono(ago(pr.at))))
+      .child(div().id(`eye-${pr.url}`).size(24).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted)
+        .hover((s) => s.bg(t.raised).text_color(t.foreground)).tooltip("See it here: conversation, checks and diff")
+        .on_click((_e, cx) => { cx.stop_propagation(); this.look(pr, cx); }).child(svg(M("eye")).size(14)))
       .child(div().id(`open-${pr.url}`).size(24).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim)
         .hover((s) => s.bg(t.raised).text_color(t.foreground)).tooltip("Open on GitHub")
         .on_click((_e, cx) => { cx.stop_propagation(); see(); }).child(svg(M("external")).size(12)))
@@ -247,6 +269,7 @@ export default class GX7Reviews extends View {
     const mine = this.tab === "mine";
     this.on = shared(FILTERS[this.tab]) ?? {};
     const all = shared("gx7.reviews") ?? { list: [], total: 0, at: 0, failed: false };
+    if (this.pull) return this.single(t, all);
     const own = (all.mine ?? []).filter((pr) => !this.merged.has(pr.url));
     const gone = (all.mine ?? []).length - own.length;
     const data = { at: all.at, failed: all.failed, list: mine ? own : all.list, total: mine ? (all.mineTotal ?? 0) - gone : all.total };
