@@ -213,7 +213,8 @@ export default class GX7Reviews extends View {
           .when(mine && pr.conflict, (el) => el.child(tag("Conflict", t.blocked, `Conflicts with ${pr.base}`)))
           .when(mine && pr.threads > 0, (el) => el.child(tag(`${pr.threads} open`, t.muted, "Conversations not resolved yet")))
           .when(pr.draft && pr.state !== "draft", (el) => el.child(tag("Draft", t.muted)))
-          .when(Boolean(pr.again), (el) => el.child(tag("Review again", ORANGE)))
+          .when(Boolean(pr.again), (el) => el.child(tag(pr.back === "dropped" ? "Review dropped" : pr.back ? "New commits" : "Review again", ORANGE,
+            { dropped: "Your review no longer counts", changes: "New commits since you asked for changes", commented: "New commits since your comments" }[pr.back] ?? null)))
           .when(Boolean(started), (el) => el.child(tag(`Started ${ago(started)}`, t.working))))
         .child(h_flex().w_full().min_w(0).gap(6).items_center()
           .when(!mine, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(pr.author)))
@@ -260,7 +261,7 @@ export default class GX7Reviews extends View {
           .child(div().w_full().truncate().text_size(10.5).text_color(t.dim).child(open || !place ? repo : `${repo} · not in the sidebar yet`)))
         .child(div().flex_none().font_family(MONO).text_size(11).text_color(t.dim).child(`${prs.length} PR${prs.length === 1 ? "" : "s"}`))
         .child(button))
-      .children(prs.map((pr) => this.row(t, pr, place, started[pr.url])));
+      .children(prs.map((pr) => this.row(t, pr, place, started[pr.url] > (pr.seen ?? 0) ? started[pr.url] : null)));
   }
 
   render() {

@@ -1,4 +1,5 @@
-// The pull requests, in any repo, that ask for the person's review, and the
+// The pull requests, in any repo, that ask for the person's review or changed
+// since it (GitHub doesn't ask again when a push drops a review), and the
 // person's own open ones: asked of GitHub through their own `gh`, for the
 // button's count and the page behind it.
 
@@ -12,7 +13,9 @@ const COMMON = `number title url isDraft baseRefName headRefName updatedAt addit
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`;
 const QUERY = `query {
   viewer { login }
-  waiting: search(query: "is:pr is:open archived:false review-requested:@me sort:updated-desc", type: ISSUE, first: 100) { issueCount nodes { ... on PullRequest { ${COMMON} viewerLatestReview { state } } } }
+  waiting: search(query: "is:pr is:open archived:false review-requested:@me sort:updated-desc", type: ISSUE, first: 100) { issueCount nodes { ... on PullRequest { ${COMMON} viewerLatestReview { submittedAt } } } }
+  reviewed: search(query: "is:pr is:open archived:false reviewed-by:@me -author:@me -review-requested:@me sort:updated-desc", type: ISSUE, first: 50) { nodes { ... on PullRequest { ${COMMON}
+    headRefOid viewerLatestReview { submittedAt } reviews(last: 60) { nodes { state author { login } commit { oid } } } } } }
   mine: search(query: "is:pr is:open archived:false author:@me sort:updated-desc", type: ISSUE, first: 50) { issueCount nodes { ... on PullRequest { ${COMMON}
     headRefOid mergeable mergeStateStatus reviewDecision reviewThreads(first: 100) { nodes { isResolved } }
     latestOpinionatedReviews(first: 20) { nodes { state author { __typename login } } } latestReviews(first: 20) { nodes { author { __typename login } } }
@@ -34,9 +37,26 @@ function own(pr, me) {
     how: pr.repo.mergeCommitAllowed ? "merge" : pr.repo.squashMergeAllowed ? "squash" : "rebase" };
 }
 
+// Why a pull request already reviewed needs another look: the review was
+// dismissed, or it asked for changes (or only commented) and commits came
+// after. An approval that still stands needs nothing, and answering a comment
+// is not a verdict.
+export function back(pr, me) {
+  const own = pr.reviews.nodes.filter((one) => one.author?.login === me && one.state !== "PENDING");
+  const last = own.findLast((one) => one.state !== "COMMENTED") ?? own.at(-1);
+  if (!last || last.state === "APPROVED") return null;
+  if (last.state === "DISMISSED") return "dropped";
+  if (last.commit?.oid === pr.headRefOid) return null;
+  return last.state === "CHANGES_REQUESTED" ? "changes" : "commented";
+}
+
+const seen = (pr) => (pr.viewerLatestReview ? Date.parse(pr.viewerLatestReview.submittedAt) : 0);
+
 export function readReviews(text) {
-  const { viewer, waiting, mine } = JSON.parse(text).data;
-  return { total: waiting.issueCount, list: waiting.nodes.filter((pr) => pr?.url).map((pr) => ({ ...basic(pr), again: Boolean(pr.viewerLatestReview) })),
+  const { viewer, waiting, reviewed, mine } = JSON.parse(text).data;
+  const asked = waiting.nodes.filter((pr) => pr?.url).map((pr) => ({ ...basic(pr), again: Boolean(pr.viewerLatestReview), seen: seen(pr) }));
+  const returned = reviewed.nodes.filter((pr) => pr?.url).map((pr) => ({ ...basic(pr), again: true, back: back(pr, viewer.login), seen: seen(pr) })).filter((pr) => pr.back);
+  return { total: waiting.issueCount + returned.length, list: [...asked, ...returned].sort((a, b) => b.at - a.at),
     mineTotal: mine.issueCount, mine: mine.nodes.filter((pr) => pr?.url).map((pr) => own(pr, viewer.login)) };
 }
 
