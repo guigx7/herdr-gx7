@@ -3,6 +3,7 @@
   "owner": { "name": "guigx7" },
   "plugins": [
     { "name": "pr-review-placar", "source": "./plugins/pr-review-placar", "description": "Placar fixo acima do prompt com os PRs da rodada do /pr-review" },
-    { "name": "selecionar-substituir", "source": "./plugins/selecionar-substituir", "description": "No prompt, digitar ou colar com um texto selecionado troca esse texto" }
+    { "name": "selecionar-substituir", "source": "./plugins/selecionar-substituir", "description": "No prompt, digitar ou colar com um texto selecionado troca esse texto" },
+    { "name": "voltar-sessao", "source": "./plugins/voltar-sessao", "description": "Depois de reiniciar o Mac, cada terminal do Herdr volta com a sessão do Claude que estava nele" }
   ]
 }

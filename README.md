@@ -47,15 +47,17 @@ O instalador guarda em `~/.config/herdr-app-backups` tudo o que substituir, e os
 
 ## Mods do Claude Code
 
-A pasta `claude/` traz dois mods do Claude Code, à parte do layout:
+A pasta `claude/` traz três mods do Claude Code, à parte do layout:
 
 - **selecionar-substituir**: no prompt, digitar ou colar com um texto selecionado troca esse texto. Precisa do Herdr, que é quem aperta o Backspace, e do Claude Code em tela cheia (`/tui fullscreen`).
 - **pr-review-placar**: um placar fixo acima do prompt com os PRs da rodada e a etapa de cada um. Quem o preenche é a sua skill `/pr-review`, pela ferramenta `placar`.
+- **voltar-sessao**: depois de reiniciar o Mac (ou se o núcleo do Herdr cair), cada terminal volta com a sessão do Claude que estava nele, na mesma pasta e no mesmo modo. Quem sai do Claude com `/exit` fica só com o terminal.
 
 ```sh
 claude plugin marketplace add ./claude
 claude plugin install selecionar-substituir@mods-pessoais
 claude plugin install pr-review-placar@mods-pessoais
+claude plugin install voltar-sessao@mods-pessoais
 ```
 
 Para o ⌘Z desfazer no prompt, ponha em `~/.claude/keybindings.json`:
